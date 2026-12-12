@@ -22,8 +22,10 @@ The riskiest open question is still open: whether the Mac can reliably wake the 
 | Item | File | What to do |
 |---|---|---|
 | **Bluetooth test log** | `SentryKey-iOS/SentryKey/Bluetooth/WakeLog.swift` | Event names and times, written to a file readable while the phone is locked. The screen is Debug only, but the recording is not: remove it, or decide to keep it, before shipping. |
+| **Simulator-only key without the Face ID condition** | `SentryKey-iOS/SentryKey/Security/KeyStore.swift` (`keyFlags`, `sign`) | Inside `#if targetEnvironment(simulator)` (prompt P-027). Confirm a device build creates the key with `.biometryCurrentSet`. |
 | **Debug pairing without a Mac** | `AppModel.pairForDemo`, `Views/PairingView.swift` | Inside `#if DEBUG`. Confirm on a Release build that the button is gone. |
 | **Stand-in phone with a software key on the Mac** | `SentryKey-macOS/Sources/SentryKeyAgentDevSupport/`, `Sources/sentrykey-agent-dev/` | Never link from a shipping target. Before a release, check the dependency list of every product. Consider moving both targets out of the shipped package. |
+| **Simulator transport** (loopback TCP in place of Bluetooth) | `SentryKey-iOS/SentryKey/Simulator/SimulatorListener.swift`, `SentryKey-macOS/Sources/SentryKeySimulator/`, `--simulator` in `Sources/sentrykey-agent/main.swift` | The iPhone side is inside `#if targetEnvironment(simulator)`. Confirm on each release build that the app binary has no `SimulatorListener` and no `NWListener` (`strings -a`). Decide whether the agent keeps `--simulator` in a shipped build. |
 | **Demo request** | `SentryKey-iOS/SentryKey/DemoRequest.swift`, `Views/SettingsView.swift:33` | Already inside `#if DEBUG`. Confirm on a Release build that the entry is gone. |
 | **Placeholder bundle identifier** `com.example.SentryKey`, empty signing team | `SentryKey-iOS/SentryKey.xcodeproj/project.pbxproj:190,215` | Set the real identifier and team. |
 | **No app icon**, no asset catalog | `SentryKey-iOS/` | Add an asset catalog with an icon. |

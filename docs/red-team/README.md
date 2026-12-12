@@ -750,6 +750,7 @@ A checklist, not a tree: run every line.
 | T9.8 | E | Debug leftovers | Test hosts, bypass flags, verbose modes, "unverified" mode still reachable in the J4 build. |
 | T9.9 | T | Dependencies | The design says Apple frameworks only. Is that still true? |
 | T9.10 | I | Secrets in the repository | Gitleaks runs in CI. Check that it actually ran on the audited commit. |
+| T9.12 | E | Simulator-only code in a device build | The demo runs the app in the simulator over a loopback TCP listener, and creates the key there without the Face ID condition (`docs/SIMULATOR_DEMO.md`). Build for a device and check the binary: no `SimulatorListener`, no `NWListener`, `.biometryCurrentSet` on the key. On the Mac, check what `--simulator` lets a local program do. |
 | T9.11 | | Jailbroken or debugged device | Does the app notice? Low priority, but MASVS RESILIENCE asks the question. |
 
 ## 4. State matrix
