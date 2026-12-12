@@ -180,6 +180,14 @@ The old recovery code counts as used once it has been typed into a Mac, so step 
 - **Info.plist keys:** `NSBluetoothAlwaysUsageDescription` (both apps), `NSFaceIDUsageDescription`, `NSCameraUsageDescription`.
 - **The 7-day expiry:** re-run from Xcode before demos, but never delete the app, as that may destroy the Secure Enclave keys and force a re-pair.
 
+## Demo without an iPhone: the simulator transport
+
+The team cannot run the app on the iPhone together with a Mac for the agent, and the teacher knows it. For the demo, the app runs in the iOS simulator and the agent reaches it over the Mac's loopback interface (TCP, `127.0.0.1:47591`) instead of Bluetooth, which the simulator lacks. Procedure and limits: `docs/SIMULATOR_DEMO.md`.
+
+- **Same protocol above the transport.** The link carries the same `TransportMessage`s, framed the same way. Pairing, the handshake, AES-GCM, the counters and the app's checks are the production code. The brief's own reference architecture puts the devices on an untrusted local network ("canal chiffré et authentifié sur le Wi-Fi local"), so the channel never relied on the transport.
+- **Simulator builds only.** `SimulatorListener` is compiled under `#if targetEnvironment(simulator)`: an app built for an iPhone does not contain it and never listens on the network. The agent uses it only with `--simulator`, and keeps that pairing in its own folder.
+- **Weaker than the product, by necessity.** The simulator emulates the Secure Enclave and cannot tie a key to Face ID, so there Face ID is checked by the app (prompt P-027). iOS waking the app in the background cannot be shown: the app must be on screen. The open question below stays open.
+
 ## Scope by milestone
 
 | Milestone | Scope |

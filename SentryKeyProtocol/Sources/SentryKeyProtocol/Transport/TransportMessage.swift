@@ -18,6 +18,16 @@ public enum BluetoothLayout {
     public static let toMac = "7C90EAF7-824F-4228-9414-DFC7D311F418"
 }
 
+/// Where the app listens when it runs in the iOS simulator, which has no
+/// Bluetooth: a TCP port on the Mac's loopback interface. It carries the
+/// same messages as Bluetooth, framed the same way.
+///
+/// For a demo on one computer only. An app built for an iPhone does not
+/// contain the listener and never opens this port.
+public enum SimulatorLayout {
+    public static let port: UInt16 = 47_591
+}
+
 public enum TransportMessage: Equatable, Sendable {
     /// Phone to Mac: `PairingRequest`.
     case pairingRequest([UInt8])

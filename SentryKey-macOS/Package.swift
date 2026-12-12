@@ -29,6 +29,16 @@ let package = Package(
                 .product(name: "SentryKeyProtocol", package: "SentryKeyProtocol"),
             ]
         ),
+        // The link to the app running in the iOS simulator, over the Mac's
+        // loopback interface, for a demo without an iPhone. Chosen with
+        // `--simulator`; it holds no key and changes no check.
+        .target(
+            name: "SentryKeySimulator",
+            dependencies: [
+                "SentryKeyAgent",
+                .product(name: "SentryKeyProtocol", package: "SentryKeyProtocol"),
+            ]
+        ),
         // The real agent, as a command-line tool until the menu bar app
         // exists. It links no development target.
         .executableTarget(
@@ -36,6 +46,7 @@ let package = Package(
             dependencies: [
                 "SentryKeyAgent",
                 "SentryKeyBluetooth",
+                "SentryKeySimulator",
                 .product(name: "SentryKeyProtocol", package: "SentryKeyProtocol"),
             ],
             exclude: ["Info.plist"],
@@ -73,6 +84,7 @@ let package = Package(
                 "SentryKeyAgent",
                 "SentryKeyAgentDevSupport",
                 "SentryKeyBluetooth",
+                "SentryKeySimulator",
                 .product(name: "SentryKeyProtocol", package: "SentryKeyProtocol"),
             ]
         ),

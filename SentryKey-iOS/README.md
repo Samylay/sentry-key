@@ -19,13 +19,13 @@ The iPhone side of SentryKey, in SwiftUI with Apple's own controls (Form, List, 
 
 ## Open and build
 
-Open `SentryKey-iOS/SentryKey.xcodeproj` in Xcode 16 or later. The project is committed, so there is nothing to create.
+Open `SentryKey.xcworkspace` at the repository root in Xcode 16 or later: it holds this project, the Mac agent and the shared package. Opening this project and the agent's package in two windows makes Xcode refuse the shared package in one of them. The project is committed, so there is nothing to create.
 
 - The `SentryKey` folder is a synchronized group: a file added to the folder is part of the target without touching the project.
 - The local package `../SentryKeyProtocol` is already linked, the minimum deployment is iOS 17.0, and the camera, Face ID and Bluetooth usage descriptions are set in the build settings. `Info.plist` adds the `bluetooth-peripheral` background mode, which build settings cannot express.
 - The project file was written by hand and validated with `xcodebuild`, not created from Xcode's template. It has no asset catalog, so the app has no icon yet.
 
-**On the simulator** (no signing needed): pick an iPhone simulator and Run. Only the Welcome and pairing screens work there. The QR scanner is not supported on a simulator, so the Scan button stays disabled, and there is no Secure Enclave to create the key.
+**On the simulator** (no signing needed): pick an iPhone simulator and Run, and enable Features › Face ID › Enrolled. The QR scanner is not supported there, so pairing takes a pasted code instead, and the app listens on the Mac's loopback interface instead of Bluetooth: see `docs/SIMULATOR_DEMO.md`. The simulator cannot tie a key to Face ID, so there the app checks Face ID itself (prompt P-027).
 
 From the command line, at the repository root:
 
