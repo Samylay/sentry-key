@@ -744,6 +744,24 @@ Copy this block for each new entry. Number entries in order: P-001, P-002, and s
 - **Afterwards:** the author confirmed that the teacher accepted the simulator demo for J3 ("le prof a accepte le simulateur"), so the README marks J3 as done, in the simulator. Pull request #25 had been opened by the assistant on top of `feature/simulator-demo` after that branch was already merged, so it never reached `main`; #26 brings the same commit to `main`.
 - **Commit / PR:** branch `docs/deliverables`, pull requests #25 (merged into the wrong branch) and #26 (to `main`)
 
+### P-032 · 2026-12-13 · Code scanning in CI
+
+- **Author:** michael-rousseau
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Goal:** Add the static analysis tools that fit this repository to CI.
+- **Prompt (verbatim, one reference omitted):** "with the repo I sent you, can you check with secu tools they use in ci, and which one we can use?", then "ok go with tes reco. [...] 2 pr seems good". The omitted part referred to an outside repository used only as a point of comparison.
+- **Output (summary):**
+  - New workflow `code-scanning`: CodeQL (`security-extended`) on all the Swift code, built by hand (both packages, the app for a device and for the simulator); shellcheck and actionlint from their official images pinned by digest; `.github/scripts/check-no-dependencies.sh`, which fails on a remote SwiftPM package, committed pins, a remote package in the Xcode project, or CocoaPods and Carthage files.
+  - `persist-credentials: false` on the checkout of the two existing workflows.
+  - `CONTRIBUTING.md` section "Code scanning"; README line on CI.
+- **Decision:** Modified. Considered and left out: Go and Dart scanners (no such code here); a dependency vulnerability scanner (there is no dependency, so the "no dependency" check replaces it); an SBOM (it would be empty); Semgrep with custom Swift rules, tried locally with rules written from CLAUDE.md's prohibitions: its Swift parser failed on part of `SecureChannel.swift` and on `#Preview`, and only an informational rule matched, so a clean result would prove nothing.
+  Checked locally: shellcheck and actionlint, with the pinned images, report nothing on the current scripts and workflows; the dependency check passes on this repository and fails on a throwaway one with each of the four kinds of dependency. **Not checked:** CodeQL, which only runs on GitHub. Whether it supports the Swift version of the `macos-26` runner is seen on the first run.
+- **Human verification:** PENDING: human to complete. Check:
+  - the first CodeQL run on the pull request, and any alert it raises;
+  - that adding these tools to CI is accepted by the team (each is a dependency of the CI, though not of the app);
+  - the pinned versions: CodeQL action v4.39.6, shellcheck v0.11.0, actionlint 1.7.12.
+- **Commit / PR:** branch `ci/code-scanning`
+
 ### P-033 · 2026-12-13 · Red team guide checked against the code
 
 - **Author:** michael-rousseau
