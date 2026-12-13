@@ -49,6 +49,8 @@ Master 2 group project: *"Make the iPhone a security device"*.
 | `SentryKey-iOS/` | iPhone app (SwiftUI) and its Xcode project. See its README |
 | `SentryKey-macOS/` | Mac agent: the ssh-agent socket and the queue of sign requests, with a stand-in phone for development. See its README |
 | `docs/UI_RESEARCH.md` | Real-app screens studied before designing the iPhone UI |
+| `SentryKey.xcworkspace` | Opens the app, the agent and the shared package together in Xcode |
+| `docs/SIMULATOR_DEMO.md` | The demo on one Mac: the app in the iOS simulator, a real `git push` through the agent |
 | `docs/BLE_WAKE_TEST.md` | The device test for the riskiest open question: does the Mac wake the backgrounded app over Bluetooth? Not run yet |
 | `docs/PRODUCTION_CHECKLIST.md` | Everything that must change before SentryKey could ship: missing parts, temporary code, unmeasured limits, reviews owed |
 | `docs/PROMPT_JOURNAL.md` | Mandatory log of every AI prompt used on the project |

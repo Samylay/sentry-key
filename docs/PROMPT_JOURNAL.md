@@ -700,3 +700,26 @@ Copy this block for each new entry. Number entries in order: P-001, P-002, and s
   - Forget Mac and the notification warning, on a device;
   - nothing ran on hardware; the assistant only ran the Swift tests and the Xcode builds.
 - **Commit / PR:** `fix/secure-channel-hardening` (719503c), `fix/bluetooth-relaunch` (fb797c2), `fix/phone-unpair-notifications` (fc4bc26), `fix/agent-hardening` (140cff7).
+
+### P-030 · 2026-12-13 · Demo on one Mac: the app in the simulator, reached over loopback
+
+- **Author:** michael-rousseau
+- **Tool / model:** Claude Code (Claude Fable 5.2, then Claude Opus 5.5 for the code)
+- **Goal:** Show SentryKey end to end without an iPhone, since the team cannot run the app on the iPhone together with a Mac: a real `git push` on a Mac, approved in the app running in the iOS simulator.
+- **Prompt (verbatim, translated where marked):** "je veux re-tester tout en local, on va surement pas pouvoir build sur un tel, donc faire la demo que sur un ordi, avec un mock, on teste?". After questions on whether this weakens the project ("c'est pas bien pour le rendu non? pareil pour le truc du localhost, ca cancel le truc de pen testeur non?"), on using a QR code for every push, and on how the Mac reaches the phone: "ok fait le workspace, et le truc localhost, on peut pas build sur iphone + mac, et le prof le sait, donc on peut le justifier", then "ok go avec le localhost".
+- **Output (summary):**
+  - `SentryKey.xcworkspace`: the app, the agent and the shared package in one Xcode window. Opening the app's project and the agent's package separately made Xcode refuse the shared package ("already opened from another project or workspace").
+  - `SentryKeyProtocol`: `SimulatorLayout.port` (47591).
+  - iPhone app: `PhoneTransport`, the interface `PhoneLinkController` needs, met by `BLEPeripheral`; `Simulator/SimulatorListener.swift`, a TCP listener on the loopback interface, compiled for the simulator only and chosen there in place of Bluetooth; a Paste button on the pairing screen in the simulator, which has no camera.
+  - Mac agent: target `SentryKeySimulator` (`SimulatorLink`, `SimulatorPhoneConnector`, `SimulatorPairing`) and `--simulator` for `pair`, `run` and `probe`, with its own folder so it never replaces a paired iPhone. 7 tests (73 in the package): messages both ways and reassembled from pieces, channel reset, oversized length, unknown message kind, nothing listening, pairing, and refusal of a program that did not see the code.
+  - `Scripts/demo-git-push.sh`: a throwaway `sshd` with an Ed25519 host key and a bare repository, then real `git push`es through the agent.
+  - `docs/SIMULATOR_DEMO.md` (procedure, what is real and what is not, the transport seen by the red team); `ARCHITECTURE.md` section "Demo without an iPhone"; `PRODUCTION_CHECKLIST.md`, red team check T9.12, READMEs.
+- **Decision:** Accepted. The brief's reference architecture puts the devices on an untrusted local network, so a TCP transport under the existing secure channel changes no security property of the protocol; the listener is kept out of device builds at compile time, which the assistant checked with `strings` on a Debug device build. Rejected: a QR code for every push (two scans per push, and the simulator has no camera either). Not possible: Bluetooth in the simulator. Considered and left aside: running the app on a second Mac ("Designed for iPad") over real Bluetooth, which needs the same signing the team lacks.
+  Two mistakes corrected on the way: the assistant first blamed a stale Xcode cache for the "Missing package product" error (wrong: the shared package was open in two places), and the first version of the push script broke on the socket path's spaces.
+- **Human verification:** PENDING: human to complete. Check:
+  - line-by-line review of `SimulatorListener.swift` and `SimulatorLink.swift` (they read bytes from any program on the Mac before authentication), and of the `#if targetEnvironment(simulator)` choice in `PhoneLinkController.swift`;
+  - the author ran the full demo (pairing by pasted code, `run --simulator`, `demo-git-push.sh`, approval with a simulated face) and saw `PUSHED`; the assistant only ran the tests, both app builds and the push script against the stand-in phone;
+  - a Release device build also lacks `SimulatorListener` (only a Debug device build was checked);
+  - the GitHub variant in `docs/SIMULATOR_DEMO.md` was not tried;
+  - the team agrees the demo and its limits (emulated key, Face ID checked by the app, no background wake-up) are acceptable for J3 and J5, and says them at the oral.
+- **Commit / PR:** branch `feature/simulator-demo`

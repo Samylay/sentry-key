@@ -14,7 +14,14 @@ import SentryKeyProtocol
 @MainActor
 final class PhoneLinkController {
     private let model: AppModel
-    private let peripheral = BLEPeripheral()
+    /// Bluetooth on an iPhone. The simulator has no Bluetooth: there the
+    /// app listens on the Mac's loopback interface instead, for a demo on
+    /// one computer (`SimulatorListener`, absent from device builds).
+    #if targetEnvironment(simulator)
+    private let transport: any PhoneTransport = SimulatorListener()
+    #else
+    private let transport: any PhoneTransport = BLEPeripheral()
+    #endif
     private let identityKeyStore = IdentityKeyStore()
     private var sessions: [UUID: PhoneChannelSession] = [:]
     /// One for the whole app: a hello replayed on any connection is refused.
@@ -27,11 +34,11 @@ final class PhoneLinkController {
 
     init(model: AppModel) {
         self.model = model
-        peripheral.onConnect = { [weak self] in self?.deviceConnected($0) }
-        peripheral.onDisconnect = { [weak self] in self?.deviceDisconnected($0) }
-        peripheral.onMessage = { [weak self] in self?.received($1, from: $0) }
+        transport.onConnect = { [weak self] in self?.deviceConnected($0) }
+        transport.onDisconnect = { [weak self] in self?.deviceDisconnected($0) }
+        transport.onMessage = { [weak self] in self?.received($1, from: $0) }
         model.sendResponse = { [weak self] in self?.send($0) }
-        model.startBluetooth = { [weak self] in self?.peripheral.start() }
+        model.startBluetooth = { [weak self] in self?.transport.start() }
         model.recordEvent = { [log] in log.record($0) }
         log.record("app launched")
         model.sendPairingRequest = { [weak self] in self?.sendPairingRequestToAll($0) }
@@ -41,7 +48,7 @@ final class PhoneLinkController {
         // from the Keychain, so it is known even on a background launch
         // with the phone locked, when `phase` is not (its file is locked).
         // Starting here is what lets iOS hand over the restored state.
-        if model.phase == .paired || model.hasPairedMac { peripheral.start() }
+        if model.phase == .paired || model.hasPairedMac { transport.start() }
     }
 
     private func deviceConnected(_ device: UUID) {
@@ -52,7 +59,7 @@ final class PhoneLinkController {
         // only that Mac can answer it, so sending it to a stranger costs
         // nothing.
         if let request = model.pairingRequest {
-            peripheral.send(TransportMessage.pairingRequest(request.encoded()).encoded(), to: device)
+            transport.send(TransportMessage.pairingRequest(request.encoded()).encoded(), to: device)
         }
     }
 
@@ -70,13 +77,13 @@ final class PhoneLinkController {
         for device in devices {
             sessions[device] = nil
             requestOrigins = requestOrigins.filter { $0.value != device }
-            peripheral.send(TransportMessage.channelReset.encoded(), to: device)
+            transport.send(TransportMessage.channelReset.encoded(), to: device)
         }
     }
 
     private func sendPairingRequestToAll(_ request: PairingRequest) {
         for device in connected {
-            peripheral.send(TransportMessage.pairingRequest(request.encoded()).encoded(), to: device)
+            transport.send(TransportMessage.pairingRequest(request.encoded()).encoded(), to: device)
         }
     }
 
@@ -102,7 +109,7 @@ final class PhoneLinkController {
             case .handshakeAnswer(let answer):
                 sessions[device] = session
                 log.record("handshake accepted")
-                peripheral.send(TransportMessage.channel(answer).encoded(), to: device)
+                transport.send(TransportMessage.channel(answer).encoded(), to: device)
             case .request(let request):
                 sessions[device] = session
                 log.record("request received")
@@ -117,7 +124,7 @@ final class PhoneLinkController {
             // nothing a stranger could use.
             sessions[device] = nil
             log.record("message refused")
-            peripheral.send(TransportMessage.channelReset.encoded(), to: device)
+            transport.send(TransportMessage.channelReset.encoded(), to: device)
         }
     }
 
@@ -143,7 +150,7 @@ final class PhoneLinkController {
             return
         }
         sessions[device] = session
-        peripheral.send(TransportMessage.channel(sealed).encoded(), to: device)
+        transport.send(TransportMessage.channel(sealed).encoded(), to: device)
         log.record("answer sent")
     }
 }
