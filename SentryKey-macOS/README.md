@@ -44,7 +44,7 @@ When the phone refuses, does not answer or cannot be reached, `ssh` gets a failu
 swift test
 ```
 
-57 tests, none of which sleeps: timeouts are injected and fired by hand.
+73 tests, none of which sleeps: timeouts are injected and fired by hand.
 
 ## Try it with a real ssh
 
@@ -65,6 +65,16 @@ ssh -o IdentityAgent=/tmp/sentrykey-dev/agent.sock user@server
 `--behaviour deny|silent|wrong-key|unreachable` makes the stand-in phone misbehave.
 
 **The stand-in phone is not the product.** Its key is an ordinary key in the agent's memory, created at each start and never written to disk. It exists so the agent can be developed before the Bluetooth link does. It lives in its own target, which the real agent must never link.
+
+## With the app in the iOS simulator
+
+```bash
+swift run sentrykey-agent pair --simulator   # prints a code: paste it in the app
+swift run sentrykey-agent run --simulator    # then push through it:
+Scripts/demo-git-push.sh --socket "<socket path>" --key "<public key line>"
+```
+
+For a demo on one Mac without an iPhone: the agent reaches the app running in the simulator over the loopback interface instead of Bluetooth (`Sources/SentryKeySimulator/`). Same pairing, same secure channel, same checks. `demo-git-push.sh` starts a throwaway `sshd` and bare repository and pushes real commits through the agent. Full procedure and limits: `docs/SIMULATOR_DEMO.md`.
 
 ## With a real iPhone
 

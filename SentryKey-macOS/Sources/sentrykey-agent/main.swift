@@ -2,6 +2,7 @@ import Foundation
 import SentryKeyAgent
 import SentryKeyBluetooth
 import SentryKeyProtocol
+import SentryKeySimulator
 
 // The SentryKey agent for the Mac, as a command-line tool until the menu
 // bar app exists.
@@ -9,6 +10,11 @@ import SentryKeyProtocol
 //   sentrykey-agent pair   show a pairing code and wait for the iPhone
 //   sentrykey-agent run    serve ssh, sending sign requests to the iPhone
 //   sentrykey-agent probe  measure whether and how fast the iPhone answers
+//
+// With --simulator, the "iPhone" is the SentryKey app running in the iOS
+// simulator on this Mac, reached over the loopback interface instead of
+// Bluetooth: a demo on one computer, without an iPhone. Same pairing, same
+// secure channel, same checks. See docs/SIMULATOR_DEMO.md.
 //
 // NOT YET RUN AGAINST AN IPHONE. The Bluetooth half is checked by the
 // compiler only.
@@ -23,20 +29,21 @@ private func fail(_ message: String) -> Never {
 }
 
 private let usage = """
-    usage: sentrykey-agent pair [--folder <path>] [--replace]
-           sentrykey-agent run  [--folder <path>] [--socket <path>]
-           sentrykey-agent probe [--folder <path>] [--count <n>] [--interval <seconds>] [--reconnect]
+    usage: sentrykey-agent pair [--simulator] [--folder <path>] [--replace]
+           sentrykey-agent run  [--simulator] [--folder <path>] [--socket <path>]
+           sentrykey-agent probe [--simulator] [--folder <path>] [--count <n>] [--interval <seconds>] [--reconnect]
     """
 
 private var arguments = CommandLine.arguments.dropFirst().makeIterator()
 guard let command = arguments.next(), ["pair", "run", "probe"].contains(command) else { fail(usage) }
 
-private var folderPath = NSHomeDirectory() + "/Library/Application Support/SentryKey"
+private var folderPath: String?
 private var socketPath: String?
 private var probeCount = 10
 private var probeInterval = 30
 private var probeReconnects = false
 private var replacePairedPhone = false
+private var useSimulator = false
 while let argument = arguments.next() {
     switch argument {
     case "--folder":
@@ -55,18 +62,36 @@ while let argument = arguments.next() {
         probeReconnects = true
     case "--replace":
         replacePairedPhone = true
+    case "--simulator":
+        useSimulator = true
     default:
         fail(usage)
     }
 }
 
-private let folder = AgentFolder(path: folderPath)
+// The simulator gets its own folder, so trying the demo never replaces the
+// iPhone paired with this Mac.
+private let folder = AgentFolder(
+    path: folderPath ?? NSHomeDirectory() + "/Library/Application Support/SentryKey" + (useSimulator ? " Simulator" : "")
+)
 private let store = PairingStore(folder: folder)
 private let identity: SecureEnclaveIdentity
 do {
     identity = try MacIdentityKey.loadOrCreate(in: folder)
 } catch {
-    fail("cannot use the Mac identity key in \(folderPath): \(error)")
+    fail("cannot use the Mac identity key in \(folder.path): \(error)")
+}
+
+/// The way to the paired phone: Bluetooth, or the app in the simulator.
+private func phoneConnector(simulator: Bool, store: PairingStore) -> any PhoneConnector {
+    if simulator {
+        log("DEMO: the phone is the app in the iOS simulator, reached over this Mac's loopback interface.")
+        return SimulatorPhoneConnector()
+    }
+    guard let phoneIdentifier = store.bluetoothIdentifier() else {
+        fail("this phone was paired through the simulator. Add --simulator, or pair an iPhone.")
+    }
+    return BluetoothPhoneConnector(phoneIdentifier: phoneIdentifier)
 }
 
 switch command {
@@ -76,16 +101,29 @@ case "pair":
     if store.load() != nil, !replacePairedPhone {
         fail("an iPhone is already paired with this Mac. To replace it, run: sentrykey-agent pair --replace")
     }
+    let simulator = useSimulator
     Task {
         do {
-            let result = try await BluetoothPairing.pair(identity: identity) { code in
-                print("On the iPhone, open SentryKey and scan this code. It is valid for 2 minutes.\n")
-                print((TerminalQRCode.lines(for: code) ?? [code]).joined(separator: "\n"))
-                print("")
+            let phone: PairedPhone
+            if simulator {
+                phone = try await SimulatorPairing.pair(identity: identity) { code in
+                    // The simulator has no camera: the code is pasted in.
+                    print("Copy this line, then in the simulator open SentryKey and tap Paste. It is valid for 2 minutes.\n")
+                    print(code)
+                    print("")
+                }
+                try store.save(phone)
+            } else {
+                let result = try await BluetoothPairing.pair(identity: identity) { code in
+                    print("On the iPhone, open SentryKey and scan this code. It is valid for 2 minutes.\n")
+                    print((TerminalQRCode.lines(for: code) ?? [code]).joined(separator: "\n"))
+                    print("")
+                }
+                phone = result.phone
+                try store.save(phone, bluetoothIdentifier: result.phoneIdentifier)
             }
-            try store.save(result.phone, bluetoothIdentifier: result.phoneIdentifier)
             print("Paired. Install this public key on the servers you log in to:\n")
-            print(try OpenSSHPublicKey.line(keyBlob: result.phone.sshKeyBlob, comment: "sentrykey"))
+            print(try OpenSSHPublicKey.line(keyBlob: phone.sshKeyBlob, comment: "sentrykey"))
             exit(0)
         } catch {
             fail("pairing failed: \(error)")
@@ -100,16 +138,16 @@ case "probe":
     // Each probe is a sign request the phone refuses at once, without
     // showing anything: its data is not an SSH login. A refusal therefore
     // proves the app woke up, ran the handshake and read the request.
-    guard let phone = store.load(), let phoneIdentifier = store.bluetoothIdentifier() else {
+    guard let phone = store.load() else {
         fail("no paired iPhone. Run: sentrykey-agent pair")
     }
+    let connector = phoneConnector(simulator: useSimulator, store: store)
     let count = probeCount
     let interval = probeInterval
     let reconnects = probeReconnects
     Task {
         let link = SecurePhoneLink(
-            identity: identity, phoneIdentityKey: phone.identityKey,
-            connector: BluetoothPhoneConnector(phoneIdentifier: phoneIdentifier)
+            identity: identity, phoneIdentityKey: phone.identityKey, connector: connector
         )
         let queue = SigningQueue(link: link) { try? await Task.sleep(for: .seconds(15)) }
         Task { await queue.listen(to: link) }
@@ -141,12 +179,12 @@ case "probe":
     }
 
 default:
-    guard let phone = store.load(), let phoneIdentifier = store.bluetoothIdentifier() else {
+    guard let phone = store.load() else {
         fail("no paired iPhone. Run: sentrykey-agent pair")
     }
     let link = SecurePhoneLink(
         identity: identity, phoneIdentityKey: phone.identityKey,
-        connector: BluetoothPhoneConnector(phoneIdentifier: phoneIdentifier)
+        connector: phoneConnector(simulator: useSimulator, store: store)
     )
     let queue = SigningQueue(link: link)
     Task { await queue.listen(to: link) }

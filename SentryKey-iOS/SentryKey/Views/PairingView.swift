@@ -53,6 +53,23 @@ struct PairingView: View {
                         .font(.subheadline)
                         .foregroundStyle(.red)
                 }
+                #if targetEnvironment(simulator)
+                // The simulator has no camera. `sentrykey-agent pair
+                // --simulator` prints the code's text: copied on the Mac, it
+                // reaches the simulator's pasteboard. Same code, same checks
+                // as a scan.
+                PasteButton(payloadType: String.self) { strings in
+                    let code = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    Task { @MainActor in
+                        do {
+                            try model.pair(qrPayload: code)
+                            scanError = nil
+                        } catch {
+                            scanError = error.localizedDescription
+                        }
+                    }
+                }
+                #endif
                 #if DEBUG
                 Button("Pair without a Mac (demo)") {
                     do {
