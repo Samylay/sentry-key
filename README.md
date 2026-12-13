@@ -50,7 +50,7 @@ What separates this from a shippable product: [`docs/PRODUCTION_CHECKLIST.md`](d
 
 Then the demo on one Mac, with the app in the simulator: [`docs/SIMULATOR_DEMO.md`](docs/SIMULATOR_DEMO.md). Open `SentryKey.xcworkspace` in Xcode, not the projects one by one.
 
-CI runs Gitleaks and both packages' tests on every pull request. It does not build the iPhone app.
+CI runs on every pull request: Gitleaks, both packages' tests, and code scanning (CodeQL on all the Swift code, shellcheck, actionlint, and a check that no third-party dependency came in). See `CONTRIBUTING.md`.
 
 ## Deliverables
 
