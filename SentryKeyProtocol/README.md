@@ -11,7 +11,7 @@ The Swift package shared by the iPhone app and the Mac agent. It has no dependen
 | `Framing/` | Length-prefixed framing for the agent socket, and splitting into chunks for BLE. |
 | `Link/` | The messages the Mac agent and the phone exchange inside the secure channel: a sign request with its session-bind, a cancellation, and the phone's answer. Each carries a request identifier, so a late answer is never taken for the answer to the next request. |
 | `Channel/` | The secure channel between the Mac and the phone: the two handshake messages, then AES-GCM messages with one key and one counter per direction. See below. |
-| `Transport/` | What travels over Bluetooth before any encryption: the service's identifiers, and a kind byte that keeps pairing messages and channel messages apart. |
+| `Transport/` | What travels between the devices before any encryption: the Bluetooth service's identifiers, the loopback port used in the simulator, and a kind byte that keeps pairing messages and channel messages apart. |
 | `Pairing/` | Pairing by QR code: the offer the Mac shows, the phone's request and the Mac's confirmation. See below. |
 | `Approval/` | What the phone checks before it prompts: the login matches session-bind, the user name is safe to show, Ed25519 host key signature parts, fingerprints, server names recorded on first use, and the prompt rate limit. |
 
@@ -33,7 +33,7 @@ Not yet written: the recovery code.
 
 - **The Mac speaks first**, because it opens the Bluetooth connection.
 - **What each signature covers.** The Mac signs the version, both identity fingerprints, its nonce, its ephemeral key and the timestamp. The phone signs the version, both fingerprints, both nonces and both ephemeral keys. Each starts with a different label, so one can never be taken for the other.
-- **The phone's freshness check is the signed timestamp**, since the Mac cannot sign the phone's nonce in a two-message handshake. A recorded `MacHello` replayed within the 5 minutes gets an answer but no channel: sealing a message needs the ephemeral private key. A third message would remove this dependence on the clocks.
+- **The phone's freshness check is the signed timestamp**, since the Mac cannot sign the phone's nonce in a two-message handshake. Since the P-028 review, the phone also remembers the nonces of the hellos it accepted within the 5 minutes (`RecentHelloNonces`), so a recorded `MacHello` played back is refused before the phone signs anything. A third message would remove this dependence on the clocks.
 - **The clock tolerance is 5 minutes**, for the handshake and for every message. Not measured.
 - **`MacHello` names the Mac** by the fingerprint of its identity key, sent in clear, so a phone paired with several Macs knows which key to check. Someone listening can tell two connections come from the same Mac.
 

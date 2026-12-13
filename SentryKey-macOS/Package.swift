@@ -1,11 +1,12 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-// The Mac side of SentryKey: the ssh-agent socket and the queue of sign
-// requests waiting for the phone. No third-party dependencies.
+// The Mac side of SentryKey: the ssh-agent socket, the queue of sign
+// requests, the secure link to the phone, and the ways to reach it
+// (Bluetooth, or the app in the simulator). No third-party dependencies.
 //
-// The menu bar app and the Bluetooth central are not here yet: they need an
-// app bundle, and will use the `SentryKeyAgent` library.
+// The menu bar app is not here yet: it needs an app bundle, and will use
+// the `SentryKeyAgent` library.
 let package = Package(
     name: "SentryKeyMac",
     platforms: [.macOS(.v14)],

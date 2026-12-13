@@ -1,6 +1,6 @@
 # SentryKey STRIDE Threat Model
 
-**Status:** J1 design artifact. This model describes the intended design; it is not evidence that the mitigations have been implemented or tested.
+**Status:** J1 design artifact. This model describes the intended design; it is not evidence that the mitigations have been implemented or tested. Where the design changed since J1, and what the code does today, is in the last section, ["Status at J3"](#status-at-j3).
 
 ## System and security goals
 
@@ -47,3 +47,22 @@ Trust boundaries:
 - A local signed/hash-chained log cannot prove completeness if an attacker can delete the whole log or control the signing environment. Persistence, key custody, and export/checkpoint strategy remain open.
 - Malicious or faulty iOS/macOS software, Secure Enclave/OS compromise, physical coercion, radio jamming, and SSH server compromise are outside this design's protection.
 
+## Status at J3
+
+Added on 2026-12-13 (prompt P-031), from the code on `main` plus the simulator demo. The analysis above is unchanged; this section says where the design moved since J1 and what is implemented, with its tests. **Nothing has run on an iPhone**: the end-to-end path was exercised in the iOS simulator over loopback (`docs/SIMULATOR_DEMO.md`).
+
+Design changes since J1, all recorded in `docs/ARCHITECTURE.md`:
+
+- **Pairing** no longer relies on comparing fingerprints, which did not authenticate the phone's key (P-004). The QR code carries a one-time secret, and both sides prove they know it with an HMAC over the three public keys.
+- **Approval:** Face ID on every signature, enforced by the Secure Enclave. No per-host policy, no session approval, no proximity factor, no automatic approval (P-005, P-013).
+- **Host identity:** the phone verifies `session-bind@openssh.com` itself and identifies servers by host-key fingerprint. It never uses a host name from the Mac.
+- **Assumption stated:** the Mac is not compromised at pairing time.
+
+| STRIDE | What the code does today | Tests | Still open |
+|---|---|---|---|
+| Spoofing | Pairing authenticated by the QR secret (HMAC-SHA256). Handshake signed by both identity keys, checked against the keys recorded at pairing. Agent socket private to the user, peers of another user refused. | `SentryKeyProtocol` pairing and channel tests; `SimulatorLinkTests.doesNotPairWithAProgramThatDidNotSeeTheCode`; `AgentSocketTests` | Any local process of the same user can still use the agent socket (planned check of the client process, absent) |
+| Tampering | AES-256-GCM on every message after the handshake, counter and timestamp authenticated; any failure closes the channel. Strict size and format checks on every parser. | Channel tests: altered, truncated, oversized, wrong key, wrong direction | Parsers not fuzzed |
+| Repudiation | A signature history in the app, in memory | none | **Hash-chained log not written** (J4) |
+| Information disclosure | SSH key in the Secure Enclave, never exported. Logs carry fingerprints and event kinds only. The lock-screen notification names neither server nor account. App snapshot hidden in the app switcher. | none automated | Console audit (red team T9.1); the Bluetooth test log keeps event names on disk |
+| Denial of service | Bounded input everywhere, connection limits (agent 16, phone 4), prompt rate limit (5 per 60 s, then 120 s), request timeout (45 s) | Queue and socket tests | Radio jamming and the rate-limit lockout cannot be prevented (red team section 7, item 4) |
+| Elevation of privilege | The phone signs only an SSH login for the verified session, refuses forwarded sessions, Ed25519 host keys only. Replayed requests and handshakes refused (counter, timestamp, nonce cache). Face ID enforced by the chip (`biometryCurrentSet`). | Approval checks and replay tests | Malware on the Mac can race a login the user is about to approve (accepted residual risk, `docs/ARCHITECTURE.md`). In simulator builds Face ID is checked by the app (P-027) |
