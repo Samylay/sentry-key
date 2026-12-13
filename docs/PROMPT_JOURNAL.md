@@ -741,4 +741,5 @@ Copy this block for each new entry. Number entries in order: P-001, P-002, and s
   - every row of `docs/CRYPTO_CHOICES.md` against the code (security architect), and the rejected alternatives marked as the assistant's reasoning;
   - the "Status at J3" section of `docs/THREAT_MODEL.md`;
   - the "Human verification" of the earlier entries, still pending in most of them.
-- **Commit / PR:** branch `docs/deliverables`, on top of `feature/simulator-demo` (pull request #24)
+- **Afterwards:** the author confirmed that the teacher accepted the simulator demo for J3 ("le prof a accepte le simulateur"), so the README marks J3 as done, in the simulator. Pull request #25 had been opened by the assistant on top of `feature/simulator-demo` after that branch was already merged, so it never reached `main`; #26 brings the same commit to `main`.
+- **Commit / PR:** branch `docs/deliverables`, pull requests #25 (merged into the wrong branch) and #26 (to `main`)
