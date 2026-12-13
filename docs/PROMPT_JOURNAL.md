@@ -723,3 +723,22 @@ Copy this block for each new entry. Number entries in order: P-001, P-002, and s
   - the GitHub variant in `docs/SIMULATOR_DEMO.md` was not tried;
   - the team agrees the demo and its limits (emulated key, Face ID checked by the app, no background wake-up) are acceptable for J3 and J5, and says them at the oral.
 - **Commit / PR:** branch `feature/simulator-demo`
+
+### P-031 · 2026-12-13 · Documentation checked against the brief's deliverables
+
+- **Author:** michael-rousseau
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Goal:** Bring every README and design document in line with the code, and check the repository against what the brief grades.
+- **Prompt (verbatim, one link omitted):** "ok, tu peux maintenant ajuster tout ce qui est readme etc? [...] on a bien tout?". The omitted part pointed to an outside repository given only as an example; at the author's request, nothing about it is recorded. Then: "remove also the cross audit scope, someone else is doing it, on ecrit quoi pour le ble?", and "ajoute le paragraphe BLE et commit".
+- **Output (summary):**
+  - Checked against the brief's "Livrables et évaluation" slide.
+  - New `docs/CRYPTO_CHOICES.md`: each cryptographic choice, why, what was rejected (with the journal entry where the team decided, or marked as the assistant's reasoning), and where it is in the code.
+  - `docs/THREAT_MODEL.md`: a "Status at J3" section mapping each STRIDE category to what the code does and its tests; the J1 analysis itself is unchanged.
+  - Root `README.md` rewritten: the old one described a fingerprint comparison at pairing, a host name sent by the Mac and a hash-chained log, and still listed the Bluetooth link, the channel and pairing as "to come". It now has a status table, a table of the brief's deliverables, and why the design uses Bluetooth.
+  - Out-of-date passages fixed in the three package READMEs, `Package.swift`, the J3 row of `ARCHITECTURE.md`, section 1 of `PRODUCTION_CHECKLIST.md`, and the red team guide (J3 and J4 plan, three open questions the code now answers). `CONTRIBUTING.md`: reviews must be recorded on GitHub.
+- **Decision:** Modified. A rules-of-engagement file for the cross audit was drafted, then removed at the author's request: another team member handles the cross audit. Documentation only: no code changed. Left to the team: static analysis in CI (CodeQL for the Swift code, shellcheck, actionlint), a licence.
+- **Human verification:** PENDING: human to complete. Check:
+  - every row of `docs/CRYPTO_CHOICES.md` against the code (security architect), and the rejected alternatives marked as the assistant's reasoning;
+  - the "Status at J3" section of `docs/THREAT_MODEL.md`;
+  - the "Human verification" of the earlier entries, still pending in most of them.
+- **Commit / PR:** branch `docs/deliverables`, on top of `feature/simulator-demo` (pull request #24)

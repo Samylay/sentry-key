@@ -2,7 +2,7 @@
 
 The Mac side of SentryKey: what `ssh` talks to. A Swift package with no third-party dependencies, built on `SentryKeyProtocol`.
 
-**Status:** the ssh-agent socket, the request queue and the secure channel work together, checked with a real OpenSSH 10.5 login. The phone is still a stand-in inside the same process: there is no Bluetooth and no pairing yet, so this does not sign with an iPhone.
+**Status:** checked end to end with the iPhone app running in the iOS simulator: pairing, the secure channel and a real `git push` over OpenSSH, with the agent reaching the app over loopback (`docs/SIMULATOR_DEMO.md`). The Bluetooth code is written and builds, and has **never run against an iPhone**.
 
 ## What is in it
 
@@ -10,7 +10,8 @@ The Mac side of SentryKey: what `ssh` talks to. A Swift package with no third-pa
 |---|---|
 | `SentryKeyAgent` | The agent's logic, as a library. |
 | `SentryKeyBluetooth` | The Mac as a Bluetooth central: `BluetoothPhoneConnector` (connections to the paired phone), `BluetoothPairing`, and the pairing code drawn in a terminal. **Never run**: see below. |
-| `sentrykey-agent` | The real agent as a command-line tool: `pair`, then `run`. It links no development target. **Never run against an iPhone.** |
+| `SentryKeySimulator` | The way to the app running in the iOS simulator, over the loopback interface: `SimulatorPhoneConnector`, `SimulatorPairing`. For the demo on one Mac. |
+| `sentrykey-agent` | The real agent as a command-line tool: `pair`, `run`, `probe`; `--simulator` reaches the app in the simulator instead of Bluetooth. It links no development target. **Never run against an iPhone.** |
 | `SentryKeyAgentDevSupport` | `SoftwarePhone`, a stand-in phone with a software key, `SoftwareIdentity`, and `LoopbackPhoneConnector`, an in-memory connection in place of Bluetooth. Development and tests only. |
 | `sentrykey-agent-dev` | A command-line agent wired to the stand-in phone, to try the agent with a real `ssh`. |
 
@@ -22,7 +23,7 @@ Inside `SentryKeyAgent`:
 | `AgentSession` | One connection: answers each ssh-agent message. Lists the phone's key, remembers the session-bind, sends sign requests to the queue. Everything else (adding, removing or locking keys) gets a failure. |
 | `SigningQueue` | Sends one request at a time to the phone, matches each answer to its request by identifier, and gives up after 45 seconds. |
 | `SecurePhoneLink` | The `PhoneLink` that goes through the secure channel: opens a connection, runs the handshake, seals each request and opens each answer. Keeps the connection for the next requests, and starts again with a new handshake after any error. |
-| `Ports` | The interfaces the rest plugs into: `PhoneLink` (the way to the phone), `PhoneConnector` and `PhoneConnection` (a raw connection that carries messages, which Bluetooth will implement), `PublicKeyStore`, `SignatureVerifying`. |
+| `Ports` | The interfaces the rest plugs into: `PhoneLink` (the way to the phone), `PhoneConnector` and `PhoneConnection` (a raw connection that carries messages, implemented by Bluetooth and by the simulator link), `PublicKeyStore`, `SignatureVerifying`. |
 | `P256SignatureVerifier` | Checks the phone's signature with CryptoKit before `ssh` sees it. |
 | `PairingStore` | The agent's private folder on disk, the record of the paired phone (public keys only), and `MacIdentityKey`, the Mac identity key in the Mac's Secure Enclave. |
 

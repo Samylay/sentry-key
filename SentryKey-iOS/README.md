@@ -2,19 +2,19 @@
 
 The iPhone side of SentryKey, in SwiftUI with Apple's own controls (Form, List, ShareLink, VisionKit's QR scanner). Screen layouts were studied on real apps first: see [docs/UI_RESEARCH.md](../docs/UI_RESEARCH.md).
 
-**Status:** builds with Xcode 27.2 for iOS (Debug and Release) with no errors or warnings in our code, and launches in the simulator up to the pairing screen. It has not been run on a device yet, so nothing past pairing (Secure Enclave key, Face ID, the demo request) has been exercised.
+**Status:** builds with Xcode 27.2 for the simulator and for a device. In the simulator it runs end to end with the Mac agent: pairing by pasted code, the secure channel over loopback, the approval screen with simulated Face ID, and a real `git push` (`docs/SIMULATOR_DEMO.md`). It has not been run on an iPhone, so the Secure Enclave key with Face ID, Bluetooth and the background notification are unexercised.
 
 ## What works today (once built)
 
-1. Welcome, then pairing: scan a QR code, which creates the SSH key in the Secure Enclave.
+1. Welcome, then pairing: scan the Mac's QR code (paste it in the simulator), which creates the SSH key and the identity key in the Secure Enclave, then wait for the Mac's confirmation.
 2. Home: the key's fingerprint, and Share / Copy of the public key line for GitHub or `authorized_keys`.
 3. Settings › **Show a demo request** (Debug builds): the phone plays the server and `ssh`, then runs the real path: login checks, server signature check (`HostVerifier`), the approval sheet, Face ID, and a Secure Enclave signature.
 4. Recent requests list, and named servers (swipe to delete).
 5. A local notification when a request arrives while the app is not on screen. It names neither the server nor the account, since it shows on the lock screen. To try it: Settings › **Show a demo request in 5 seconds**, then leave the app.
 
-## Not done yet (J3)
+## Not done yet
 
-- **Bluetooth has never been run.** `Bluetooth/BLEPeripheral.swift` and `PhoneLinkController.swift` carry pairing and the secure channel, and build, but no device has exercised them. In Debug builds, **Pair without a Mac (demo)** on the pairing screen creates the SSH key alone, so the demo request can be tried without any of it.
+- **Bluetooth has never been run.** `Bluetooth/BLEPeripheral.swift` carries pairing and the secure channel on an iPhone, and builds, but no device has exercised it. `PhoneLinkController.swift`, shared with the simulator link, has run in the simulator. In Debug builds, **Pair without a Mac (demo)** on the pairing screen creates the SSH key alone, so the demo request can be tried without any Mac.
 - **Audit log** with a hash chain (the history is in memory only).
 
 ## Open and build

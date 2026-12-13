@@ -192,8 +192,8 @@ The team cannot run the app on the iPhone together with a Mac for the agent, and
 
 | Milestone | Scope |
 |---|---|
-| J3 MVP | Pairing, channel, Face ID signing, `ssh` and `git push` working. The host shown on the phone is still the one reported by the Mac, and labelled "unverified" |
-| J4 hardening | Session-bind verification on the phone, audit log with mirrored head, prompt rate limit, recovery key and key registry |
+| J3 MVP | Pairing, channel, Face ID signing, `ssh` and `git push` working. The code went further than first planned: the phone already verifies session-bind and applies the prompt rate limit, so no "unverified" host is ever shown. Demonstrated in the simulator, not yet on an iPhone (see "Demo without an iPhone") |
+| J4 hardening | Audit log with mirrored head, recovery key and key registry |
 | Stretch | Git commit signing (SSHSIG), Mac proximity lock |
 
 ## Out of scope (deliberate)
