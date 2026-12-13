@@ -783,8 +783,8 @@ Run the same `ssh` command in each combination and record what happened. Expecte
 | Milestone | State of the design | Red team focus |
 |---|---|---|
 | J1, J2 | No code | Walk every tree as a design review. Each question the team cannot answer, and each item of section 7, goes into the STRIDE model. |
-| J3 MVP | Pairing, channel, Face ID signing. Host reported by the Mac and labelled "unverified" | T1, T2, T3, T5, and in T4 everything except host verification. T4.1 is expected to succeed: check the label and record the accepted risk. |
-| J4 hardening | Session-bind verified on the phone, log with mirrored head, rate limit, backup key | T4.2 to T4.9, T7, T8, and T9.8 (the "unverified" mode must be gone). Then the full list again as regression. |
+| J3 MVP | Pairing, channel, Face ID signing, and already session-bind verified on the phone and the rate limit (the code went further than the J3 plan). Runs end to end in the simulator over loopback, never on an iPhone (`docs/SIMULATOR_DEMO.md`) | T1, T2, T4, T5, T6 on the simulator demo. T3 as code only. T9.12 on a device build. |
+| J4 hardening | Log with mirrored head, backup key | T7, T8, T9.8. Then the full list again as regression. |
 | Stretch | Git commit signing, Mac proximity lock | T4.6 for the `git` namespace, T3.10. |
 
 Suggested order inside a milestone: T4, T5, T1, T2, T3, T6, T7, T8, T9.
@@ -823,8 +823,8 @@ Found while aligning this guide with `docs/ARCHITECTURE.md`. Each is a proposal 
 5. **Requests refused while the phone is locked may not be logged,** because the log file cannot be written then (T7.5).
 6. **Are log entries signed?** The architecture describes a hash chain and a mirrored head, not a signature. The mirror lives on the machine assumed to be compromised (T7.1, T7.3).
 7. **One Face ID, one signature** is stated as a property. It depends on how the authentication context is handled in code and needs a test of its own (T4.11).
-8. **Agent forwarding.** The architecture does not say what the phone does with a forwarded request (T6.7).
+8. **Agent forwarding.** The architecture does not say what the phone does with a forwarded request (T6.7). *Answered in the code: refused on both sides (`AgentSession`, `LoginApprovalCheck.forwardedSession`).*
 9. **Which Mac is asking?** One key can serve several Macs, so the prompt should name the Mac (T4.9, S10).
-10. **The notification is visible on the lock screen** with a server and a user name (T9.2).
-11. **`docs/THREAT_MODEL.md` and `docs/ARCHITECTURE.md` describe different designs.** The threat model plans per-host policy, session approval, proximity, Face ID only for anomalies, fingerprint comparison at pairing and a signed log. The architecture has none of these. The threat model also lacks the assumption the architecture asks it to state: the Mac is not compromised at pairing time. One of the two documents needs updating before J1 is closed.
+10. **The notification is visible on the lock screen** with a server and a user name (T9.2). *Answered in the code: it names neither ("Sign-in request", `ApprovalNotifier.swift`).*
+11. **`docs/THREAT_MODEL.md` and `docs/ARCHITECTURE.md` describe different designs.** The threat model plans per-host policy, session approval, proximity, Face ID only for anomalies, fingerprint comparison at pairing and a signed log. The architecture has none of these. The threat model also lacks the assumption the architecture asks it to state: the Mac is not compromised at pairing time. One of the two documents needs updating before J1 is closed. *Partly answered: `docs/THREAT_MODEL.md` now ends with a section mapping each threat to what the code does.*
 12. **Checking which local process talks to the agent** is planned in the threat model and absent from the architecture (T6.11).

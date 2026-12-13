@@ -4,13 +4,13 @@ Everything that has to change between the code as it is and a version that real 
 
 "Ship" here means more than the J5 demo. Items needed for the demo are marked **[J3]** or **[J4]**, after the milestone that plans them in `docs/ARCHITECTURE.md`. Items marked **[product]** go beyond the course project.
 
-## 1. It does not work end to end yet
+## 1. It does not work end to end on an iPhone yet
 
-No iPhone has ever signed an SSH login. These are missing, not unfinished.
+The whole chain runs in the iOS simulator: pairing, the secure channel, the approval and a real `git push`, over loopback instead of Bluetooth (`docs/SIMULATOR_DEMO.md`, checked on 2026-12-13). No iPhone has ever signed an SSH login. These are missing, not unfinished.
 
 | Missing | Where it goes | Milestone |
 |---|---|---|
-| **A first run of the whole chain.** Pairing, Bluetooth on both devices and the secure channel over it are written and build, and have never run: no iPhone has paired or signed | iPhone 14 Pro and a Mac that can be used with it | J3 |
+| **A first run on an iPhone.** Bluetooth on both devices is written and builds, and has never run; neither have the Secure Enclave key with Face ID and the background notification | iPhone 14 Pro and a Mac that can be used with it | J3 |
 | Mac menu bar app: status, pairing, recent signatures | New app target. Until then `sentrykey-agent` is a command-line tool, and whether macOS grants it Bluetooth is not confirmed | J3 |
 | Hash-chained audit log, head mirrored on the Mac | `AppModel.swift:38`: the history is an in-memory array, lost when the app closes | J4 |
 | Recovery key, recovery code and key registry | `docs/ARCHITECTURE.md`, Recovery | J4 |
