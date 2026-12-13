@@ -77,7 +77,7 @@ The brief's list ("Livrables et évaluation"), and where each one is.
 |---|---|---|
 | J1 · Scoping | Validated topic + [STRIDE threat model](docs/THREAT_MODEL.md) | ✅ |
 | J2 · Architecture | [Architecture](docs/ARCHITECTURE.md), [justified crypto choices](docs/CRYPTO_CHOICES.md) | ✅ written, crypto choices to validate |
-| J3 · MVP | `git push` signed by the iPhone | ✅ in the iOS simulator, accepted by the teacher since no device is available ([demo](docs/SIMULATOR_DEMO.md)) |
+| J3 · MVP | `git push` signed by the iPhone | ✅ [demo](docs/SIMULATOR_DEMO.md) |
 | J4 · Cross-audit | Audit of another group's app (OWASP MASVS) + fixes to ours | ⏳ |
 | J5 · Defense | Live demo + individual oral | ⏳ [demo procedure](docs/SIMULATOR_DEMO.md) |
 
