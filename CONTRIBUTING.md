@@ -6,7 +6,7 @@ These rules come from the project brief. They are part of the grade, so follow t
 
 1. Never push directly to `main`. Work on a branch named `feature/...`, `fix/...` or `docs/...`.
 2. Open a pull request and fill in the checklist from the template.
-3. **A human teammate other than the author reviews and approves every merge.**
+3. **A human teammate other than the author reviews and approves every merge.** Do it on GitHub, with a review (Approve, or comments) on the pull request: the brief grades the repository's review history, and a merge without a recorded review leaves no trace of it. When the author opened the pull request from your account, GitHub refuses the approval: leave a review comment instead.
 4. Security-related code (crypto, pairing, policy, key storage) needs tests before it is merged.
 
 ## Using AI
