@@ -52,6 +52,27 @@ The `swift-test` workflow runs `swift test` in `SentryKeyProtocol/` and `SentryK
 
 It does not replace running the tests yourself before pushing, and it covers neither the iPhone app nor anything that needs a device: Bluetooth, the Secure Enclave and Face ID are checked by hand on the iPhone.
 
+## Code scanning
+
+The `code-scanning` workflow runs on every pull request, on `main`, and once a week:
+
+| Check | What it reads | What it catches |
+|---|---|---|
+| **CodeQL** (`security-extended` queries) | All the Swift code: both packages, and the iPhone app built for a device and for the simulator | Security bugs in the code's data flow. Results go to the repository's Security › Code scanning page |
+| **shellcheck** | Every tracked `*.sh` script | Quoting, word splitting and other shell mistakes |
+| **actionlint** | The workflows in `.github/workflows/`, and shellcheck on their `run` blocks | Broken or unsafe workflow syntax |
+| **No third-party dependency** (`.github/scripts/check-no-dependencies.sh`) | `Package.swift` files, the Xcode project, CocoaPods and Carthage files | A remote package, or its pins, added without the vetting CLAUDE.md requires |
+
+The tools are pinned: CodeQL's action to a commit, shellcheck and actionlint to an image digest. To run the two linters on your machine, with Docker:
+
+```bash
+git ls-files -z '*.sh' | xargs -0 docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0
+docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12
+.github/scripts/check-no-dependencies.sh
+```
+
+A finding is fixed before merging, or explained in the pull request if it is a false positive.
+
 ## Commits
 
 - Use short, imperative messages: `Add QR pairing screen`, `Fix nonce reuse in channel`.

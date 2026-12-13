@@ -26,6 +26,9 @@ jobs:
     steps:
       # Pinned to a commit: a tag can be moved, a commit cannot.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Later steps need no git credentials: do not leave the token on disk.
+          persist-credentials: false
       - name: Show the toolchain
         run: |
           xcodebuild -version
