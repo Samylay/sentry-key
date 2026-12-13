@@ -11,7 +11,7 @@ It contains:
 
 Scope: our own app, our own devices, and at J4 the other group's app with their agreement. Nothing here is to be run against devices or networks that are not ours.
 
-**Status:** there is no code yet. This guide is aligned with `docs/ARCHITECTURE.md` as proposed in pull request #1 (commit `7ac715f`). If that document changes, this guide has to follow. `docs/THREAT_MODEL.md` was written from the earlier README design and still describes per-host policy, session approval, proximity and fingerprint comparison at pairing. The team works from the architecture document, so those are not tested here (see section 7, item 11). Items marked **[verify]** are claims about Apple or OpenSSH behaviour that nobody on the team has confirmed on a real device or in the documentation. Confirm them before writing them into a report.
+**Status:** checked against the code on `main` on 2026-12-13 (prompt P-033). The whole chain runs in the iOS simulator over loopback (`docs/SIMULATOR_DEMO.md`): that is the target to attack until a device build exists. **Nothing has run on an iPhone**, and the Bluetooth code has never run. Not written yet, so their trees review a design: the decision log (T7), the backup key and the server list (T8.4, T8.5), the Mac menu bar. Where the code answers a question of a tree, the row says so with the file. Items marked **[verify]** are claims about Apple or OpenSSH behaviour that nobody on the team has confirmed on a real device or in the documentation. Confirm them before writing them into a report.
 
 ## 1. System model
 
@@ -24,20 +24,22 @@ Scope: our own app, our own devices, and at J4 the other group's app with their 
  │ Mac agent ── channel ── BLE central ══╪════════╪════════╯                           │
  │    │                                  │        │   host verifier (session-bind)     │
  │ Mac identity key (Secure Enclave)     │        │   approval: notification, Face ID  │
- │ phone public keys, log head mirror    │        │   SSH key (Secure Enclave)         │
- └───────────────────────────────────────┘        │   hash-chained log                 │
+ │ phone public keys (log mirror: J4)    │        │   SSH key (Secure Enclave)         │
+ └───────────────────────────────────────┘        │   hash-chained log (J4, not yet)   │
                                                   └────────────────────────────────────┘
         boundary 1: socket        boundary 2: radio         boundary 3: app ↔ enclave
 ```
+
+In the simulator demo, the radio is replaced by TCP on the Mac's loopback interface (`127.0.0.1:47591`), in simulator builds only. Everything above the transport is the same code.
 
 The flow for one SSH login, from the architecture document:
 
 1. `ssh` sends the agent a `session-bind@openssh.com` message (server host key, session identifier, server signature), then a sign request.
 2. The Mac agent forwards both to the phone over the encrypted channel.
 3. The phone verifies the server's signature itself and checks that the data to sign is a login for that same session.
-4. The phone posts a local notification showing the host-key fingerprint, the name recorded for it, and the user name.
-5. The user taps it, the app comes to the foreground, Face ID unlocks the key, the Secure Enclave signs.
-6. The signature goes back to `ssh`. The Mac gives up after 30 to 60 seconds.
+4. If the app is not on screen, it posts a local notification that says "Sign-in request" and when it expires, without the server or the account (`ApprovalNotifier.swift`).
+5. The approval sheet shows the host-key fingerprint, the name the user gave it on first use (or "New server"), and the account. Approve runs Face ID, and the Secure Enclave signs.
+6. The signature goes back to `ssh`, after the agent checks it. Without an answer, the phone denies at 30 seconds; the Mac gives up at 45 seconds and sends a cancel.
 
 ### Trust boundaries
 
@@ -46,7 +48,7 @@ The five boundaries named in `docs/THREAT_MODEL.md`, and where this guide tests 
 | Boundary | What crosses it | Trees |
 |---|---|---|
 | Mac process | `ssh` and any other local process ↔ the agent's socket | T6, T4 |
-| Device | Mac agent ↔ iPhone app over Bluetooth | T2, T3 |
+| Device | Mac agent ↔ iPhone app over Bluetooth; loopback TCP in the simulator demo | T2, T3, T9.12 |
 | Pairing | QR code, camera, and what the user confirms | T1 |
 | iPhone security | Untrusted request data ↔ approval and Secure Enclave | T4, T5, T7 |
 | External | Signatures leave for `ssh` and the server. A compromised Mac can use any signature it obtains | T4.10, T6.7 |
@@ -57,12 +59,12 @@ The five boundaries named in `docs/THREAT_MODEL.md`, and where this guide tests 
 |---|---|---|---|
 | AS1 | SSH signing key | iPhone Secure Enclave, Face ID on every use | Not extractable by design. The realistic loss is *use*, not theft. |
 | AS2 | Ability to obtain a signature | The whole chain | An attacker logs in to our servers or pushes to our repositories. This is the asset that matters. |
-| AS3 | Backup SSH key | Offline, by design | A second key valid on every server, with no Face ID and no log. |
+| AS3 | Backup SSH key | Offline, by design. **Not in the code yet (J4)** | A second key valid on every server, with no Face ID and no log. |
 | AS4 | Mac identity key and stored phone public keys | Mac Secure Enclave, Mac storage | Whoever can use it is "the Mac" to the iPhone. |
 | AS5 | Phone identity key | iPhone Secure Enclave, usable after first unlock, no Face ID | Whoever can use it is "the phone" to the Mac. |
 | AS6 | Session keys | Memory on both sides | Read and forge channel traffic for one connection. |
-| AS7 | Decision log and its mirrored head | iPhone, head on the Mac | Lose the ability to prove what was approved. |
-| AS8 | Metadata: host fingerprints and names, user names, times, list of servers per key | Phone, Mac menu bar, notifications | Privacy leak, and a map of our infrastructure. |
+| AS7 | Decision log and its mirrored head | Planned (J4). Today a history in the app's memory only | Lose the ability to prove what was approved. |
+| AS8 | Metadata: host fingerprints and names, user names, times, list of servers per key | Phone (history, server names), the agent's stderr (event kinds only). No menu bar yet; the notification names neither server nor account | Privacy leak, and a map of our infrastructure. |
 
 ### Attackers
 
@@ -88,13 +90,16 @@ The red team's job on these points is to check that the implementation really do
 | Man in the middle at pairing | One-time secret in the QR code authenticates the phone's keys | T1.1 to T1.5 |
 | Recorded traffic decrypted later | Ephemeral ECDH per connection, signed by both identity keys | T2.1, T2.8 |
 | Nonce reuse, reflection | One key per direction, counter nonces, close on wrap | T2.5, T2.6 |
-| Log truncated or deleted | Chain head and counter mirrored on the Mac, compared on reconnect | T7.2, T7.3 |
+| Log truncated or deleted | Chain head and counter mirrored on the Mac, compared on reconnect | T7.2, T7.3 *(not in the code yet, J4)* |
 | Key stolen from the Mac | SSH key on the phone, Mac identity key in the Mac's Secure Enclave | T6.6, T8.4 |
-| Phone lost or Face ID re-enrolled | Offline backup key, list of servers per key | T8.4 to T8.6 |
+| Phone lost or Face ID re-enrolled | Offline backup key, list of servers per key | T8.4 to T8.6 *(not in the code yet, J4)* |
 
 Known and accepted by the team:
 
-- **At J3**, the host shown on the phone is the one reported by the Mac, labelled "unverified". Session-bind verification arrives at J4.
+- **No "unverified" host.** The code verifies session-bind from J3 on: a request without it is refused (`noSessionBind`, `LoginApproval.swift`). There is no mode that shows a host name from the Mac.
+- **`channelReset` is not authenticated.** A stranger can make the Mac reconnect, which jamming achieves anyway (`docs/ARCHITECTURE.md`).
+- **The Mac identity key is usable by any process of the user** (`PairingStore.swift`, `MacIdentityKey`): it gives that process the Mac's place on the channel, not a signature (T6.6).
+- **In simulator builds,** the key is emulated and Face ID is checked by the app, not the Secure Enclave (prompt P-027, T9.12).
 - **Residual risk:** approval is bound to the server, not to the local process. Malware can open its own connection to a server the user is about to approve and receive the signature.
 - **Assumption:** the Mac is not compromised at pairing time.
 
@@ -167,7 +172,7 @@ BLE has its own encryption, set up by **pairing**:
 - **Wake-up on write.** The Mac writes to the characteristic, iOS wakes the suspended app for about 10 seconds, the app posts a local notification. Face ID cannot run in that window: it needs the app in the foreground.
 - **Background advertising is degraded.** The local name is dropped and service UUIDs go to an "overflow area" that only iOS devices scanning for that UUID can read. The Mac therefore scans only during pairing, with the app in the foreground. Afterwards it reconnects to a stored identifier with `retrievePeripherals(withIdentifiers:)` and `connect()`. **[verify]**
 - **No stable address.** iPhones use random addresses that rotate. CoreBluetooth gives a per-device UUID that is only meaningful on that device. Whether the Mac's stored identifier survives address rotation is an open question in the architecture. Identity has to be cryptographic: any check based on name or identifier is spoofable.
-- **When iOS does not relaunch the app:** after a force-quit, after Bluetooth is toggled off in Control Center, after Airplane Mode, and after a reboot until the first unlock. The Mac shows "Phone unreachable: open SentryKey". **[verify]** on the iOS version used for tests.
+- **When iOS does not relaunch the app:** after a force-quit, after Bluetooth is toggled off in Control Center, after Airplane Mode, and after a reboot until the first unlock. `ssh` then gets a plain agent failure, and the reason (`phoneUnreachable`) appears only on the agent's stderr. Before the first unlock the phone has no identity key to answer with and stays silent, so the Mac waits for its 10-second handshake timeout. **[verify]** which cases iOS really skips, on the iOS version used for tests.
 - **Locked phone.** Bluetooth still works and the phone identity key is usable (`AfterFirstUnlock`), so the handshake succeeds. The SSH key is not usable (`WhenUnlocked` and Face ID).
 
 ### 2.6 Signal strength and relay
@@ -269,7 +274,9 @@ flowchart LR
 | T1.7 | S | Photograph the QR code from a distance and complete the pairing before the user's phone does. |
 | T1.8 | S | Connect during a pairing window that was left open. |
 | T1.9 | S | Get the phone to accept a Mac it should not: QR shown on a web page, link, request over BLE. |
-| T1.10 | E | Revoke a Mac or a phone, then keep using its old identity key. |
+| T1.10 | E | Revoke a Mac or a phone, then keep using its old identity key. In the code, the Mac cannot unpair: only `pair --replace` replaces the phone. The phone can forget a Mac in Settings, but cannot pair a further Mac once paired. |
+| T1.11 | I | During a pairing, the phone sends its pairing request, with its identity key and SSH public key, to every device connected to it, strangers included (`PhoneLinkController.swift`). Connect from another device during a pairing and collect the SSH public key: check what it reveals (servers that accept it, a GitHub account's `.keys` page) and whether it lets anyone follow the phone. |
+| T1.12 | D | Advertise the SentryKey service near the Mac during its pairing window. The Mac connects to the first device that advertises it and never tries another (`BluetoothLink.swift`), so the pairing fails until the code expires (2 minutes). It cannot make a wrong phone pair. |
 
 ### T2. Application channel
 
@@ -333,7 +340,7 @@ flowchart LR
 | T2.1 | S | Record a handshake, then replay one side's signed message in a new connection. Expected: failure. |
 | T2.2 | T | Send channel messages before or instead of the handshake and see whether any is acted on. |
 | T2.3 | T | Offer an older or unknown protocol version and see whether the peer follows. |
-| T2.4 | I | Compare responses to a bad signature, an unknown key and a malformed message. The difference tells a stranger whether this phone is paired with a given Mac. |
+| T2.4 | I | Compare responses to a bad signature, an unknown key and a malformed message. The difference tells a stranger whether this phone is paired with a given Mac. In the code, the phone answers a refused channel message with an unauthenticated `channelReset`, but stays silent when it has no identity key (never paired, or before the first unlock), which a stranger can tell apart (`PhoneLinkController.swift`). |
 | T2.5 | T | Inside one session, drop a message, swap two, and send one twice. |
 | T2.6 | T | Send a captured message back to the side that produced it. |
 | T2.7 | T | Send forged messages repeatedly on one session. The session should close at the first failure. |
@@ -408,7 +415,7 @@ flowchart LR
 
 | ID | STRIDE | Attack |
 |---|---|---|
-| T3.1 | D | From an unpaired device, write to the characteristic in a loop. Measure battery drain and whether real requests are delayed. |
+| T3.1 | D | From an unpaired device, write to the characteristic in a loop. Measure battery drain and whether real requests are delayed. The phone's answers to strangers (`channelReset`) share one send queue of 4096 chunks with its answers to the real Mac, and a message that does not fit is dropped (`BLEPeripheral.swift`). |
 | T3.2 | S | From an unpaired device, try to make the phone show anything: a notification, a badge, a sound. Expected: nothing visible before the handshake. |
 | T3.3 | T | Send malformed frames from an unpaired device. This is the parsing code a stranger can reach. Expected: dropped, no crash. |
 | T3.4 | I | Read every characteristic and descriptor with nRF Connect without pairing. Note what leaks. |
@@ -436,13 +443,10 @@ flowchart LR
   classDef atk fill:#fde2e2,stroke:#c0392b,color:#7b1e1e
   classDef ok fill:#dff5e3,stroke:#2e8b57,color:#14532d
   classDef note fill:#fff4d6,stroke:#b7791f,color:#5c3d00
-  q0("Which build?"):::q
   q1("A request arrives<br/>without session-bind"):::q
   q2("Is the server's signature verified,<br/>for every host key type?"):::q
   q3("Is the data to sign checked to belong<br/>to that same session, and to our key?"):::q
   q4("Is everything else denied?"):::q
-  q0 -->|"J3: host reported by the Mac"| a1["T4.1<br/>false host label"]:::atk
-  q0 -->|"J4: session-bind verified"| q1
   q1 -->|"signed, or shown as unverified"| a2["T4.2<br/>strip the bind"]:::atk
   q1 -->|"denied"| q2
   q2 -->|"a key type it cannot verify is let through"| a3["T4.3<br/>unsupported host key type"]:::atk
@@ -500,26 +504,34 @@ flowchart LR
   q13 -->|"on the Mac"| a15["T4.15<br/>bypass the rate limit"]:::atk
   q13 -->|"on the phone, prompts only"| a16["T4.16<br/>unlimited silent probing"]:::atk
   q13 -->|"on the phone, every request"| n2["See T8.1"]:::note
+  q14("A cancel arrives: is it checked<br/>against the Mac that asked?"):::q
+  q15("The connection drops<br/>while the prompt is open"):::q
+  q14 -->|"identifier only"| a17["T4.17<br/>cancel another Mac's prompt"]:::atk
+  q14 -->|"identifier and Mac"| ok9(["OK"]):::ok
+  q15 -->|"the prompt stays"| a18["T4.18<br/>approval signs for nobody"]:::atk
+  q15 -->|"the prompt closes"| ok10(["OK"]):::ok
 ```
 
 | ID | STRIDE | Attack |
 |---|---|---|
-| T4.1 | S, E | At J3 only. As AT1, send a request labelled "github.com" whose data to sign is a login to another server. Expected to succeed: the design accepts it until J4. Check that the phone says "unverified", and report it as an accepted risk with its end date. |
+| T4.1 | | Retired. The code never had an "unverified" mode: a request without session-bind is refused (`noSessionBind`, `LoginApproval.swift`). T4.2 tests it. |
 | T4.2 | E | As AT1, forward the sign request without the `session-bind` message, or use an `ssh` older than 8.9. Expected: denied, never "signed as unverified". |
 | T4.3 | E | Use a server whose host key type the phone cannot verify. Expected: denied. Skipping the check is the fail-open to look for. |
 | T4.4 | S | Send a bind whose server signature is invalid, truncated, or made with another key. |
-| T4.5 | E | Send a valid bind for server A, then data to sign whose session identifier belongs to server B. Also try a public key that is not ours. **[verify]** With session-bind, OpenSSH uses the `publickey-hostbound-v00@openssh.com` method, which puts the host key inside the signed data: check that the phone compares it too. |
+| T4.5 | E | Send a valid bind for server A, then data to sign whose session identifier belongs to server B. Also try a public key that is not ours. With session-bind, OpenSSH uses the `publickey-hostbound-v00@openssh.com` method, which puts the host key inside the signed data: the code compares it with the bind (`LoginApproval.swift`). The plain `publickey` method is also accepted, bound only by the session identifier (`UserAuthSignedData.swift`): test both. |
 | T4.6 | E | Ask for a signature over something that is not an SSH login: an SSHSIG blob (git commit signing is a stretch goal, so it must be denied until built, and only the `git` namespace afterwards), arbitrary bytes, a login with trailing data. |
-| T4.7 | S | As AT1, connect to a server the phone has never seen and supply the name. Example: a production server announced as "github.com". The bind is valid, so only the name is false. |
-| T4.8 | S | Give a new host key a name that already exists, or rename a known key, and check whether the user is told. |
+| T4.7 | S | As AT1, connect to a server the phone has never seen and supply the name. Example: a production server announced as "github.com". The bind is valid, so only the name is false. In the code no name crosses the link: the phone shows "New server" and the user types the name (`KnownHosts.swift`, `ApprovalView.swift`). What is left: make the user see a first-use prompt for a server they do not expect, and hope they name it as one they know. |
+| T4.8 | S | Give a new host key a name that already exists, or rename a known key, and check whether the user is told. In the code, a name already given to another key is accepted without a warning (`KnownHosts.remember`). |
 | T4.9 | S | Find a field that is signed but not displayed, and change it. Typical case: log in as `root` when the user expects their own account. |
 | T4.10 | E | As AT1, open our own connection to a server at the moment the user starts theirs. Record how many prompts appear, what distinguishes them, and whether one approval can serve our request. |
 | T4.11 | E | Send two requests back to back and approve once. Expected: one signature. A reused authentication context is the usual cause of failure. |
-| T4.12 | E | Let the Mac time out, then tap the notification. Check that no signature is produced or sent. |
-| T4.13 | E | Let the prompt time out, cancel it, fail Face ID, and background the app mid-approval. The answer must be deny each time. |
+| T4.12 | E | Let the Mac time out, then tap the notification. Check that no signature is produced or sent. In the code, a Face ID that completes after the phone's 30-second expiry still makes the Secure Enclave sign; the app then drops the signature (`AppModel.approve`). Check that it is never sent. |
+| T4.13 | E | Let the prompt time out, cancel it, fail Face ID, and background the app mid-approval. The answer must be deny each time. In the code, when the system interrupts Face ID (a call, the app sent to the background: `systemCancel`, `appCancel`), the request stays open until it expires 30 seconds later; a user cancel denies (`AppModel.approve`). Decide whether that is acceptable, or report it. |
 | T4.14 | E | Trigger each internal error and check that the answer is deny. The brief requires fail-secure. |
 | T4.15 | E | As AT1, reset or skip a counter kept on the Mac. |
-| T4.16 | E, R | Send requests that are denied before any prompt (invalid bind, wrong session). If they are neither counted nor logged, probing is free and invisible. See T7.4. |
+| T4.16 | E, R | Send requests that are denied before any prompt (invalid bind, wrong session). If they are neither counted nor logged, probing is free and invisible. See T7.4. In the code the rate limiter is in memory, shared by every paired Mac, and counts prompts only; each refusal reason goes back to the Mac (`AppModel.swift`, `PromptRateLimiter.swift`). |
+| T4.17 | D | A cancel is matched on the request identifier only, not on the Mac that sent the request, and the agent numbers its requests from 0 at each start (`AppModel.cancel`, `SigningQueue.swift`). From a second paired Mac, or after restarting the agent, send a cancel for the identifier in use: check whether the user's prompt closes. |
+| T4.18 | E | Drop the connection while a prompt is open. In the code the prompt stays; approving it signs, and the signature is dropped because its route is gone (`PhoneLinkController.deviceDisconnected` clears the route, not the prompt). Check what the user is shown and what the history records. |
 
 ### T5. Keys and storage on the iPhone
 
@@ -572,12 +584,12 @@ flowchart LR
 |---|---|---|
 | T5.1 | E | As AT4 knowing the passcode, try to sign: fail Face ID until the system offers the passcode. Expected with `biometryCurrentSet`: no fallback. |
 | T5.2 | E | Approve one request, then send a second immediately. Expected: a new Face ID. Same test as T4.11, seen from the key. |
-| T5.3 | E | As AT4 with the passcode, enrol a new face, then sign. Expected: the key is destroyed. |
-| T5.4 | E | Look for any way to call the signing code without the approval screen: debug menus, test flags, URL schemes, notification actions. |
+| T5.3 | E | As AT4 with the passcode, enrol a new face, then sign. Expected: the key no longer signs. In the code it is kept but unusable, and the app says to pair again, which it cannot reach once paired (T8.6). |
+| T5.4 | E | Look for any way to call the signing code without the approval screen: debug menus, test flags, URL schemes, notification actions. Debug builds contain "Pair without a Mac" and a demo request signed with the real key (`PairingView.swift`, `SettingsView.swift`): check which configuration is installed on the phone. |
 | T5.5 | E | List what the phone does after a successful handshake and before any Face ID. Anything beyond receiving requests is done on the authority of a key that works on a locked phone. |
 | T5.6 | I | Read pairing records, host names and the server list from a device backup or after migration to another phone. |
-| T5.7 | I | Read the log or database while the phone is locked. |
-| T5.8 | S, D | Reinstall the app, let it expire, delete it. Look for a stale pairing that is still accepted, or keys that vanish with no warning and no recovery path. |
+| T5.7 | I | Read the log or database while the phone is locked. In the code, the app's state file has `complete` protection, but the `link-state` Keychain item (paired Mac keys, SSH public key) is readable after the first unlock (`LinkStateStore.swift`), and the Bluetooth test log of Debug builds uses weaker protection (`WakeLog.swift`). |
+| T5.8 | S, D | Reinstall the app, let it expire, delete it. Look for a stale pairing that is still accepted, or keys that vanish with no warning and no recovery path. The keys and the paired Macs are Keychain items: if they survive the app's deletion, the old Mac still works after a reinstall. **[verify]** |
 
 ### T6. Mac agent
 
@@ -636,14 +648,18 @@ flowchart LR
 | T6.3 | T, D | Send the agent every other ssh-agent message (add key, remove key, lock, unknown extension), then oversized and truncated ones. Expected: refused, no crash, nothing forwarded to the phone. |
 | T6.4 | S, I | As AT1, edit `IdentityAgent` in `~/.ssh/config` (or `SSH_AUTH_SOCK`) to point at our own agent, which relays to the real one. Record every request, strip the bind (T4.2), inject requests (T4.10). |
 | T6.5 | T | Replace the agent binary. Record what the phone can and cannot detect, and whether the new binary can still use the Mac identity key. |
-| T6.6 | S | As AT1, use the Mac identity key from our own process and run the channel handshake ourselves. Gains nothing on Face ID, but bypasses the agent's queue, the menu bar history and the log head check. **[verify]** whether a Secure Enclave key of a non-sandboxed app signed with a Personal Team is usable by other processes. |
-| T6.7 | E | As AT6, with `ssh -A` in use, request signatures for other hosts while the user is connected. The bind carries a forwarding flag: check that the phone uses it. **[verify]** |
-| T6.8 | I | As AT1, read what the Mac keeps: recent signatures, host names, the log viewer's data. |
+| T6.6 | S | As AT1, use the Mac identity key from our own process and run the channel handshake ourselves. The key is a Secure Enclave blob in `mac-identity.key` with no access control, and the code says any process of the user can sign with it (`PairingStore.swift`, `MacIdentityKey`). Gains nothing on Face ID, but bypasses the agent and its checks. **[verify]** on a Mac. |
+| T6.7 | E | As AT6, with `ssh -A` in use, request signatures for other hosts while the user is connected. In the code the agent refuses a forwarded bind and any second bind, and the phone refuses forwarded sessions (`AgentSession.swift`, `LoginApproval.swift`): check both. |
+| T6.8 | I | As AT1, read what the Mac keeps. In the code: the pairing record and the identity key in a private folder (`~/Library/Application Support/SentryKey`, and `SentryKey Simulator` for the demo), event kinds on the agent's stderr. No menu bar or log viewer yet. |
 | T6.9 | E | Make the phone unreachable and see what the Mac offers. Any key on disk voids the model. |
 | T6.11 | S | If the agent only serves approved programs: connect through one of them (run the real `ssh` with our own options, a renamed copy, or a script the approved program executes) and check whether the request is accepted as legitimate. |
-| T6.10 | S | As AT1, replace the phone's stored identity public key (our phone becomes "the phone"), or the SSH public key the Mac displays (the user installs ours on the next server). |
+| T6.10 | S | As AT1, replace the phone's stored identity public key (our phone becomes "the phone"), or the SSH public key the Mac displays (the user installs ours on the next server). The Mac also prints the SSH public key to stdout at pairing, and the phone copies it to the general pasteboard (T9.4). |
+| T6.12 | I | Run `sentrykey-agent probe` as AT1: any process of the user learns whether the phone is in range and its app reachable, and the phone shows nothing (`main.swift`). |
+| T6.13 | D | Without the phone, lock `ssh` out: open 16 idle connections to the agent's socket (idle timeout 300 seconds), or queue 8 sign requests (`AgentSocket.swift`, `SigningQueue.swift`). |
 
 ### T7. Decision log
+
+> **Not in the code yet (J4).** The app keeps an in-memory history only (`AppModel.swift`). Use this tree to review the design, then to test the J4 implementation.
 
 Design: each entry holds the time, the host-key fingerprint, the user name, the decision and the hash of the previous entry. The latest head and counter are mirrored on the Mac and compared on reconnect.
 
@@ -727,12 +743,12 @@ flowchart LR
 
 | ID | STRIDE | Attack |
 |---|---|---|
-| T8.1 | D | As AT1, send requests until the phone enters its cooldown. The design denies new requests during it, so the user is locked out for as long as we keep going. Measure the limit and the cooldown. |
+| T8.1 | D | As AT1, send requests until the phone enters its cooldown. The design denies new requests during it, so the user is locked out for as long as we keep going. Measure the limit and the cooldown. In the code: 5 prompts per 60 seconds, then 120 seconds of refusals, kept in memory and shared by every paired Mac. |
 | T8.2 | D | Hold the connection from another device, flood the phone with writes (T3.1), or jam. Check whether the user can still work, and what they are offered instead. |
 | T8.3 | D | Change the time on one device. Check whether all requests are rejected and whether the error is understandable. |
-| T8.4 | I, E | Follow the backup key from creation to storage. If its private half ever existed on the Mac, AT1 can have it, and the claim "nothing on the Mac to steal" is false for that key. |
-| T8.5 | I | Find the list of servers each key is installed on. It is a map of what to attack. |
-| T8.6 | D | As AT4 with the passcode, add a face. The SSH key is destroyed by design. Check that the user is told, and how long recovery takes. |
+| T8.4 | I, E | *(J4, not in the code yet.)* Follow the backup key from creation to storage. If its private half ever existed on the Mac, AT1 can have it, and the claim "nothing on the Mac to steal" is false for that key. |
+| T8.5 | I | *(J4, not in the code yet.)* Find the list of servers each key is installed on. It is a map of what to attack. |
+| T8.6 | D | As AT4 with the passcode, add a face. The SSH key becomes unusable by design. In the code, the app says to pair again, but pairing is only reachable from onboarding, and there is no recovery key yet: expect a finding. |
 
 ### T9. Platform hygiene (MASVS checklist items)
 
@@ -741,13 +757,13 @@ A checklist, not a tree: run every line.
 | ID | STRIDE | Area | Check |
 |---|---|---|---|
 | T9.1 | I | Console and system logs | Run a full session with Console.app open on both devices. Search for keys, nonces, host names, user names. The design allows fingerprints only. |
-| T9.2 | I | Notification on the lock screen | The prompt shows a server and a user name. Is it readable on a locked phone by whoever picks it up? |
+| T9.2 | I | Notification on the lock screen | It says "Sign-in request" and its expiry time, without server or account (`ApprovalNotifier.swift`). Check what the lock screen shows, and what the approval sheet shows to whoever unlocks. |
 | T9.3 | I | App switcher snapshot | Background the app on a sensitive screen. Is the preview masked? |
-| T9.4 | I | Pasteboard | Is anything copied (SSH public key, fingerprints, backup key)? Local only, with expiry? |
+| T9.4 | I | Pasteboard | Is anything copied (SSH public key, fingerprints, backup key)? Local only, with expiry? In the code, Home › Copy public key puts it on the general pasteboard, with no expiry and not local-only (`HomeView.swift`). |
 | T9.5 | I | Screenshots and recording | Is the pairing QR, the backup key or an approval screen capturable? |
-| T9.6 | | Permissions | The design needs Bluetooth, Face ID and camera only. Is anything else requested? When? |
+| T9.6 | | Permissions | The design needs Bluetooth, Face ID, the camera and notifications. Is anything else requested? When? |
 | T9.7 | E | URL schemes, notification actions | Can another app, or a notification action, open SentryKey straight into an approval or a pairing? |
-| T9.8 | E | Debug leftovers | Test hosts, bypass flags, verbose modes, "unverified" mode still reachable in the J4 build. |
+| T9.8 | E | Debug leftovers | Test hosts, bypass flags, verbose modes, and the Debug-only screens (Pair without a Mac, demo request, Bluetooth test log) in the build that is actually installed. |
 | T9.9 | T | Dependencies | The design says Apple frameworks only. Is that still true? |
 | T9.10 | I | Secrets in the repository | Gitleaks runs in CI. Check that it actually ran on the audited commit. |
 | T9.12 | E | Simulator-only code in a device build | The demo runs the app in the simulator over a loopback TCP listener, and creates the key there without the Face ID condition (`docs/SIMULATOR_DEMO.md`). Build for a device and check the binary: no `SimulatorListener`, no `NWListener`, `.biometryCurrentSet` on the key. On the Mac, check what `--simulator` lets a local program do. |
@@ -762,21 +778,21 @@ Run the same `ssh` command in each combination and record what happened. Expecte
 | S1 | Unlocked, app in foreground | Unlocked | Prompt in the app, Face ID, signature |
 | S2 | Unlocked, app in background | Unlocked | Notification, tap, Face ID, signature |
 | S3 | Locked, app in background | Unlocked | Notification on the lock screen. Nothing signed before unlock and Face ID |
-| S4 | Rebooted, never unlocked | Unlocked | "Phone unreachable: open SentryKey" |
-| S5 | App force-quit | Unlocked | "Phone unreachable: open SentryKey" |
-| S6 | Bluetooth off, Airplane Mode, or out of range | Unlocked | "Phone unreachable". No fallback key |
+| S4 | Rebooted, never unlocked | Unlocked | `ssh` fails; the agent logs `phoneUnreachable` after its 10-second handshake timeout. No message for the user yet |
+| S5 | App force-quit | Unlocked | `ssh` fails; the agent logs `phoneUnreachable` |
+| S6 | Bluetooth off, Airplane Mode, or out of range | Unlocked | `ssh` fails, `phoneUnreachable` on the agent's stderr. No fallback key |
 | S7 | Any | Locked or asleep, request from a background job | Prompt appears with nobody at the Mac. Deny is the user's job *(proposal: mark it on the prompt)* |
-| S8 | Prompt shown, not answered for 60 s | Any | Mac fails the request. A later tap signs nothing |
+| S8 | Prompt shown, not answered | Any | The phone denies at 30 s; the Mac gives up at 45 s and sends a cancel. A Face ID completed after 30 s still makes the chip sign, and the app drops the signature (T4.12) |
 | S9 | Two requests within a second | Any | Two distinct prompts, one Face ID each |
 | S10 | Paired with two Macs, both sending | Both | Each prompt names its Mac *(proposal)* |
-| S11 | Any | Agent restarted mid-request | New handshake. The pending request is gone |
+| S11 | Any | Agent restarted mid-request | New handshake. In the code the prompt stays open on the phone; approving it signs, and the signature is dropped (T4.18) |
 | S12 | App restarted mid-session | Any | New handshake, new keys and counters |
 | S13 | Clock off by 10 minutes | Any | Rejected with a clear message *(proposal)* |
-| S14 | Face enrolment changed | Any | SSH key destroyed, recovery flow starts |
+| S14 | Face enrolment changed | Any | SSH key unusable. No recovery flow yet: the app says to pair again, which it cannot reach (T8.6) |
 | S15 | App re-run from Xcode after expiry | Any | Keys kept, no re-pairing |
-| S16 | App deleted and reinstalled | Any | Keys gone, explicit re-pairing, old pairing refused |
-| S17 | In cooldown after too many prompts | Any | Denied, logged, and the user is told why |
-| S18 | `ssh` older than 8.9 (no session-bind) | Any | J3: signed as "unverified". J4: denied |
+| S16 | App deleted and reinstalled | Any | Expected: keys gone, explicit re-pairing, old pairing refused. **[verify]** the keys are Keychain items, which may survive the deletion (T5.8) |
+| S17 | In cooldown after too many prompts | Any | Denied with `rateLimited`, recorded in the in-memory history |
+| S18 | `ssh` older than 8.9 (no session-bind) | Any | Denied (`noSessionBind`) |
 
 ## 5. What to test at each milestone
 
@@ -816,7 +832,7 @@ From J3, turn each red box into a test and write up the ones that succeed:
 
 Found while aligning this guide with `docs/ARCHITECTURE.md`. Each is a proposal for the team to answer in the architecture document or the threat model, not a confirmed flaw.
 
-1. **Who names a server on first use?** The phone verifies the host key, but a fingerprint means nothing to a user. If the name comes from the Mac, malware can name a production server "github.com" the first time it is seen (T4.7).
+1. **Who names a server on first use?** The phone verifies the host key, but a fingerprint means nothing to a user. If the name comes from the Mac, malware can name a production server "github.com" the first time it is seen (T4.7). *Answered in the code: the user names it on the phone, no name crosses the link. Name collisions are not checked (T4.8).*
 2. **Where does the backup key's private half exist, even briefly?** If it is generated on the Mac, the design's main claim does not hold for that key (T8.4). If it stays installed on every server, it is a permanent way in with no Face ID and no log.
 3. **Anything a stranger's Bluetooth device can trigger.** The phone's characteristic is writable before the handshake. The wake-up, the frame parser and the handshake parser are exposed to anyone in range (T3.1 to T3.3).
 4. **The cooldown is a lockout.** The rate limit that stops prompt flooding also lets malware on the Mac keep the user out of every server (T8.1).
