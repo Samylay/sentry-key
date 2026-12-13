@@ -761,3 +761,21 @@ Copy this block for each new entry. Number entries in order: P-001, P-002, and s
   - that adding these tools to CI is accepted by the team (each is a dependency of the CI, though not of the app);
   - the pinned versions: CodeQL action v4.39.6, shellcheck v0.11.0, actionlint 1.7.12.
 - **Commit / PR:** branch `ci/code-scanning`
+
+### P-033 · 2026-12-13 · Red team guide checked against the code
+
+- **Author:** michael-rousseau
+- **Tool / model:** Claude Code (Claude Opus 5.5), with one read-only Claude Opus 5.5 subagent
+- **Goal:** Bring `docs/red-team/README.md`, written on 2026-11-24 before most of the code existed, in line with the app as it is.
+- **Prompt (verbatim):** "also, do the part on red-team is still up to date with the app we have?", then "ok go with tes reco. tu peux ajuster la doc red team oui. 2 pr seems good".
+- **Output (summary):**
+  - A subagent compared the guide with the code and listed stale statements and uncovered attack surfaces, each with the file it came from. The assistant checked the main claims in the code before using them: the phone's 30-second expiry against the Mac's 45 seconds and its cancel, a cancel matched on the request identifier only, identifiers restarting at 0, the public key on the general pasteboard, the Mac identity key usable by any process of the user, no check of duplicate server names, the plain `publickey` method accepted, no unpairing on the Mac, a prompt left open after a disconnection.
+  - Stale parts fixed: the status (code exists, runs in the simulator, nothing on an iPhone), the system model and the flow (notification text, who names a server, timeouts), the "unverified host" mode that never existed (T4.1 retired, S18), "Phone unreachable: open SentryKey" (no such message), the states S4 to S6, S8, S11, S14, S16, S17, T5.3, T6.6 to T6.8, T8.6, T9.2, T9.6, T9.8, and section 7 item 1. The log, backup key, server list and menu bar are marked as not written.
+  - New attack rows, from the code: T1.11 (the pairing request with the SSH public key goes to every connected device), T1.12 (a fake advertiser blocks pairing), T4.17 (a cancel can close another Mac's prompt), T4.18 (approving after a disconnection signs for nobody), T6.12 (`probe` tells any local process whether the phone is reachable), T6.13 (locking `ssh` out through the socket and queue limits), and notes on T2.4, T3.1, T4.5, T4.7, T4.8, T4.12, T4.13, T4.16, T5.4, T5.7, T5.8, T6.10, T8.1 and T9.4.
+  - The 17 Mermaid diagrams render (mermaid-cli in Docker).
+- **Decision:** Accepted, as documentation only. The new rows are attacks to try, not confirmed findings: none was run.
+- **Human verification:** PENDING: human to complete. Check:
+  - the claims taken from the subagent that the assistant did not check itself: the silent phone before first unlock (T2.4), the shared send queue (T3.1), the fake advertiser (T1.12), the probe (T6.12), the socket and queue lockout (T6.13);
+  - the `[verify]` items, unchanged in number of kinds: Apple and OpenSSH behaviour still to confirm;
+  - which of the new rows become findings, through the template in section 6.
+- **Commit / PR:** branch `docs/red-team-refresh`
