@@ -8,9 +8,13 @@
 # git configuration and the system sshd are not involved. The server runs as
 # you, on this machine, and stops with the script.
 #
-# Usage: Scripts/demo-git-push.sh --socket <path> --key "<public key line>" [--once]
-#   --socket  the agent's socket, printed by `sentrykey-agent run`
-#   --key     the line printed by `sentrykey-agent pair`: the phone's public key
+# Usage: Scripts/demo-git-push.sh [--socket <path>] [--key "<public key line>"] [--once]
+#   --socket  the agent's socket. By default, the one `sentrykey-agent run
+#             --simulator` opens, or else the one `sentrykey-agent run` opens.
+#   --key     the phone's public key, to install on the throwaway server, as
+#             you would on GitHub. By default it is asked from the agent,
+#             which recorded it at pairing (`ssh-add -L`: the phone is not
+#             involved). Give it to install another key than the agent's.
 #   --once    push one commit and exit. Without it, each Enter pushes a new
 #             commit, until Ctrl-C.
 set -euo pipefail
@@ -31,11 +35,27 @@ while [ $# -gt 0 ]; do
         *) usage ;;
     esac
 done
-[ -n "$socket" ] && [ -n "$key" ] || usage
+if [ -z "$socket" ]; then
+    # Where the agent puts its socket when not given --socket.
+    for candidate in "$HOME/Library/Application Support/SentryKey Simulator/agent.sock" \
+                     "$HOME/Library/Application Support/SentryKey/agent.sock"; do
+        if [ -S "$candidate" ]; then
+            socket="$candidate"
+            break
+        fi
+    done
+    [ -n "$socket" ] || { echo "no agent socket found: start sentrykey-agent run --simulator, or give --socket" >&2; exit 1; }
+    echo "Agent socket: $socket"
+fi
 [ -S "$socket" ] || { echo "no agent socket at $socket: start sentrykey-agent run first" >&2; exit 1; }
+if [ -z "$key" ]; then
+    # The agent answers a key listing by itself, from its pairing record.
+    key="$(SSH_AUTH_SOCK="$socket" ssh-add -L 2>/dev/null | grep -m 1 '^ecdsa-sha2-nistp256 ' || true)"
+    [ -n "$key" ] || { echo "the agent at $socket lists no key: is sentrykey-agent run still running, with a paired phone?" >&2; exit 1; }
+fi
 case "$key" in
     "ecdsa-sha2-nistp256 "*) ;;
-    *) echo "--key must be the ecdsa-sha2-nistp256 line printed by sentrykey-agent pair" >&2; exit 1 ;;
+    *) echo "--key must be an ecdsa-sha2-nistp256 public key line" >&2; exit 1 ;;
 esac
 
 # /tmp rather than $TMPDIR: short paths, like the other script.
@@ -95,6 +115,7 @@ export GIT_SSH_COMMAND="ssh -F /dev/null \
 
 echo "Demo git server on 127.0.0.1:$port"
 echo "Its host key, as the phone should show it: $(ssh-keygen -l -f "$work/host_key.pub" | awk '{print $2}')"
+echo "The phone key it accepts: $(ssh-keygen -l -f "$work/authorized_keys" | awk '{print $2}')"
 echo
 
 count=0
