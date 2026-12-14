@@ -72,7 +72,7 @@ ssh -o IdentityAgent=/tmp/sentrykey-dev/agent.sock user@server
 ```bash
 swift run sentrykey-agent pair --simulator   # prints a code: paste it in the app
 swift run sentrykey-agent run --simulator    # then push through it:
-Scripts/demo-git-push.sh --socket "<socket path>" --key "<public key line>"
+Scripts/demo-git-push.sh                     # finds the socket, asks the agent for the key
 ```
 
 For a demo on one Mac without an iPhone: the agent reaches the app running in the simulator over the loopback interface instead of Bluetooth (`Sources/SentryKeySimulator/`). Same pairing, same secure channel, same checks. `demo-git-push.sh` starts a throwaway `sshd` and bare repository and pushes real commits through the agent. Full procedure and limits: `docs/SIMULATOR_DEMO.md`.
