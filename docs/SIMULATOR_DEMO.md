@@ -54,9 +54,9 @@ Say this at the oral rather than let it be discovered. On an iPhone, the build d
    It prints the socket path.
 2. Terminal B, in `SentryKey-macOS/`:
    ```bash
-   Scripts/demo-git-push.sh --socket "<socket path>" --key "<public key line>"
+   Scripts/demo-git-push.sh
    ```
-   It starts a throwaway `sshd` on `127.0.0.1` with a bare repository, and prints the server's host key fingerprint. Press Enter to push a commit.
+   It finds the agent's socket, asks the agent for the phone's public key (`ssh-add -L`, which does not involve the phone) and installs it on a throwaway `sshd` on `127.0.0.1` with a bare repository, as you would on GitHub. It prints the server's host key fingerprint and the phone key it accepts. Press Enter to push a commit. `--socket` and `--key` choose another agent or key.
 3. In the app: the approval sheet shows the server's fingerprint (compare it with the one the script printed) and the account. Tap **Approve**, then in the simulator's menu **Features › Face ID › Matching Face**, or:
    ```bash
    xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.pearl.match
