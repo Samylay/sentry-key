@@ -779,3 +779,14 @@ Copy this block for each new entry. Number entries in order: P-001, P-002, and s
   - the `[verify]` items, unchanged in number of kinds: Apple and OpenSSH behaviour still to confirm;
   - which of the new rows become findings, through the template in section 6.
 - **Commit / PR:** branch `docs/red-team-refresh`
+
+### P-034 · 2026-12-14 · The demo script finds the socket and the key by itself
+
+- **Author:** michael-rousseau
+- **Tool / model:** Claude Code (Claude Opus 5.5)
+- **Goal:** Stop asking for values the Mac already has when running the demo.
+- **Prompt (verbatim):** "we have to put the public key of the iphone, why? the mac should have it no?", then "et la socket est toujours au meme endroit aussi".
+- **Output (summary):** `SentryKey-macOS/Scripts/demo-git-push.sh`: `--socket` and `--key` become optional. Without `--socket`, the script uses the socket `sentrykey-agent run --simulator` opens, or else the one `sentrykey-agent run` opens, and prints which. Without `--key`, it asks the agent with `ssh-add -L`: the agent answers from its pairing record, without involving the phone. It also prints the fingerprint of the key it installs on the throwaway server. `docs/SIMULATOR_DEMO.md` and `SentryKey-macOS/README.md` show the shorter command.
+- **Decision:** Accepted. The key option is kept for installing another key than the agent's. Explained to the author: the key was never for the agent, which has it, but for the throwaway server's `authorized_keys`, in the role GitHub plays in real use.
+- **Human verification:** PENDING: human to complete. The assistant tried the script against the stand-in phone: without options, with the agent at each default place (by pointing `HOME` at a temporary folder); with `--key` as before; and with no agent running. Check it once with the app in the simulator. shellcheck could not run locally (Docker stopped): it runs in CI.
+- **Commit / PR:** branch `fix/demo-key-from-agent`
